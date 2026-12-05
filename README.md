@@ -87,4 +87,4 @@ git clone https://github.com/kurofune/agent-armory.git ~/.agents
 
 ## License & credits
 
-Original work in this repository is licensed under the [MIT License](LICENSE). Commander, the engineering principles, and several adapted standalone skills draw inspiration from Lauren Tan's (`@poteto`) MIT-licensed `pstack`. Vendored third-party skills retain their upstream licenses — see [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) for full credits and embedded upstream MIT notices.
+Original work in this repository is licensed under the [MIT License](LICENSE). Commander, the engineering principles, and several standalone skills are adapted from Lauren Tan's (`@poteto`) MIT-licensed `pstack`; `council`, `review-loop`, `full-send`, and `full-stop` are adapted from Theo Browne's MIT-licensed [`t3dotgg/tstack`](https://github.com/t3dotgg/tstack). Vendored third-party skills retain their upstream licenses — see [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) for full credits and embedded upstream MIT notices.

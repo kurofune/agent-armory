@@ -5,6 +5,7 @@ This repository includes third-party skills and adapts ideas from open-source pr
 ## Adapted workflows and principles
 
 - **Commander, engineering principles, and adapted standalone skills** (`skills/commander/`, `principles/`, and adapted tools such as `how`, `why`, `blast-radius`, `architect`, `arena`, `swarm`, `interrogate`, `no-comments`, `correct`, `sharpen`, `benchmark-checklist`, `show-me-your-work`) are inspired by and adapted from **`pstack`** by **Lauren Tan (`@poteto`)**, originally published under the MIT License in Cursor's official plugins repository (`plugins/pstack/`).
+- **Autonomous shipping and cross-model review skills** (`skills/council/`, `skills/review-loop/` — adapted from `sol-loop`, `skills/full-send/`, `skills/full-stop/`) are inspired by and adapted from **[`t3dotgg/tstack`](https://github.com/t3dotgg/tstack)** by **Theo Browne**, published under the MIT License.
 
 ## Vendored skills
 
@@ -27,6 +28,32 @@ The full text of the Apache License 2.0 is in `skills/frontend-design/LICENSE.tx
 MIT License
 
 Copyright (c) 2026 Lauren Tan.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### `t3dotgg/tstack` (Theo Browne)
+
+```text
+MIT License
+
+Copyright (c) 2026 Theo Browne
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

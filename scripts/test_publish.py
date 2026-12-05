@@ -397,6 +397,8 @@ def test_every_third_party_skill_source_is_credited() -> None:
     assert sources and [source for source in sorted(sources) if f"github.com/{source})" not in notices] == []
     for required in (
         "Copyright (c) 2026 Lauren Tan.",
+        "Copyright (c) 2026 Theo Browne",
+        "https://github.com/t3dotgg/tstack",
         "Copyright (c) 2026 Matt Pocock",
         "Copyright (c) 2024 ElevenLabs",
         "Permission is hereby granted, free of charge",
