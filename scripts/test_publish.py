@@ -369,6 +369,27 @@ def test_expect_tree_guards_push_against_moving_head(world: World) -> None:
     assert len(world.public_log()) == 1
 
 
+def test_allow_binary_permits_only_explicitly_named_binary_paths(world: World) -> None:
+    (world.store / "skills/a/shot.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00")
+    (world.store / "skills/a/other.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00")
+    world.commit_manifest(
+        "allow one binary",
+        edit=lambda text: text.replace(
+            "[deny]\n", '[deny]\nallow_binary = ["skills/a/shot.png"]\n'
+        ),
+    )
+    blocked = world.run("--push")
+    assert blocked.returncode == 1
+    assert "skills/a/other.png: not UTF-8 text" in blocked.stderr
+    assert "skills/a/shot.png" not in blocked.stderr
+
+    git(world.store, "rm", "-q", "skills/a/other.png")
+    world.commit("remove unapproved binary")
+    ok = world.run("--push")
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert len(world.public_log()) == 1
+
+
 def test_every_third_party_skill_source_is_credited() -> None:
     notices = (STORE / "THIRD-PARTY-NOTICES.md").read_text()
     locks = [STORE / ".skill-lock.json", *sorted((STORE / "bundles").glob("*/skills-lock.json"))]

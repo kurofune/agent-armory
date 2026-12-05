@@ -29,14 +29,15 @@
     patterns = ['(?i)secret-project']
     project_roots = ["~/Projects"]          the name of each project folder in here is denied too
     project_names_ok = ["tmp"]              project folder names that are plain words, not private
+    allow_binary = ["docs/assets/shot.png"] exact paths allowed to be non-UTF-8 binary files
 
     [deny.allow_lines]                      exact lines the gate lets through, in the named file only
     LICENSE = ["Copyright (c) 2026 Alice"]
 
 The export is the committed HEAD: the manifest and every file are read from that one commit, so
-uncommitted work never goes out. Each file must be UTF-8 text, because the gate cannot read
-anything else. Public commits carry the manifest's author and a generated subject, so no private
-commit text or identity leaves the store.
+uncommitted work never goes out. Each file must be UTF-8 text (unless named in `deny.allow_binary`),
+because the gate cannot read anything else. Public commits carry the manifest's author and a
+generated subject, so no private commit text or identity leaves the store.
 """
 
 from __future__ import annotations
@@ -79,6 +80,7 @@ class Manifest:
     rewrites: tuple[tuple[re.Pattern[str], str], ...]
     deny: tuple[re.Pattern[str], ...]
     allow_lines: dict[str, frozenset[str]]
+    allow_binary: frozenset[str] = frozenset()
 
 
 def clean_env() -> dict[str, str]:
@@ -139,6 +141,7 @@ def load_manifest(store: Path, commit: str) -> Manifest:
                 *project_name_patterns(deny.get("project_roots", []), deny.get("project_names_ok", [])),
             ),
             allow_lines={path: frozenset(lines) for path, lines in deny.get("allow_lines", {}).items()},
+            allow_binary=frozenset(deny.get("allow_binary", [])),
         )
     except (KeyError, TypeError, AttributeError, tomllib.TOMLDecodeError, re.error) as error:
         raise PublishError(f"{MANIFEST}: {type(error).__name__}: {error}") from error
@@ -208,7 +211,8 @@ def leaks(out: Path, files: list[str], metadata: dict[str, str], manifest: Manif
         except UnicodeDecodeError:
             text = None
         if text is None or "\0" in text:
-            found.append(f"{name}: not UTF-8 text, so the gate cannot read it")
+            if name not in manifest.allow_binary:
+                found.append(f"{name}: not UTF-8 text, so the gate cannot read it")
             continue
         for number, line in enumerate(text.splitlines(), 1):
             if line not in manifest.allow_lines.get(name, ()):

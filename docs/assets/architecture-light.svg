@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 456" width="960" height="456" role="img" aria-label="Agent Armory architecture: one git-tracked store at ~/.agents deploys globally to Claude Code, Codex, and Gemini via chezmoi, and attaches optional domain bundles per repo.">
+  <defs>
+    <marker id="arrow-cobalt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#1E4E8C"/>
+    </marker>
+    <marker id="arrow-ochre" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#8C560B"/>
+    </marker>
+  </defs>
+
+  <style>
+    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  </style>
+
+  <!-- Outer frame -->
+  <rect x="0.75" y="0.75" width="958.5" height="454.5" rx="14" fill="#F6F8FA" stroke="#D2DCE6" stroke-width="1.5"/>
+  <path d="M 14 1.5 H 946 A 12.5 12.5 0 0 1 958.5 14 V 4 H 1.5 V 14 A 12.5 12.5 0 0 1 14 1.5 Z" fill="#1E4E8C"/>
+  <line x1="1" y1="56" x2="959" y2="56" stroke="#D2DCE6" stroke-width="1"/>
+
+  <!-- Header -->
+  <text x="28" y="36" class="mono" font-size="12" font-weight="600" fill="#1E4E8C" letter-spacing="1.4">AGENT ARMORY</text>
+  <text x="150" y="36" class="mono" font-size="12" fill="#4E5D6C">·  ONE SOURCE OF TRUTH, EVERY HARNESS</text>
+  <rect x="724" y="19" width="208" height="24" rx="12" fill="#FFFFFF" stroke="#D2DCE6" stroke-width="1"/>
+  <text x="828" y="35" class="mono" font-size="11" fill="#4E5D6C" text-anchor="middle">~/.agents → disposable dirs</text>
+
+  <!-- LEFT COLUMN: ~/.agents source store -->
+  <rect x="28" y="76" width="292" height="338" rx="10" fill="#EDF1F5" stroke="#9EB0C2" stroke-width="1.5"/>
+  <text x="44" y="102" class="mono" font-size="15" font-weight="700" fill="#16202A">~/.agents</text>
+  <rect x="196" y="86" width="110" height="22" rx="5" fill="#E6EFF9"/>
+  <text x="251" y="101" class="mono" font-size="10.5" font-weight="600" fill="#1E4E8C" text-anchor="middle">SOURCE OF TRUTH</text>
+
+  <!-- Store item 1 -->
+  <rect x="42" y="118" width="264" height="46" rx="7" fill="#FFFFFF" stroke="#D2DCE6" stroke-width="1"/>
+  <text x="54" y="137" class="mono" font-size="12.5" font-weight="600" fill="#16202A">AGENTS.md</text>
+  <text x="54" y="154" class="sans" font-size="11.5" fill="#4E5D6C">Shared operating rules across harnesses</text>
+
+  <!-- Store item 2 -->
+  <rect x="42" y="172" width="264" height="46" rx="7" fill="#FFFFFF" stroke="#D2DCE6" stroke-width="1"/>
+  <text x="54" y="191" class="mono" font-size="12.5" font-weight="600" fill="#16202A">skills/</text>
+  <rect x="230" y="178" width="66" height="18" rx="4" fill="#E6EFF9"/>
+  <text x="263" y="190.5" class="mono" font-size="10" font-weight="600" fill="#1E4E8C" text-anchor="middle">28 skills</text>
+  <text x="54" y="208" class="sans" font-size="11.5" fill="#4E5D6C">Commander router, 9 playbooks, workflows</text>
+
+  <!-- Store item 3 -->
+  <rect x="42" y="226" width="264" height="46" rx="7" fill="#FFFFFF" stroke="#D2DCE6" stroke-width="1"/>
+  <text x="54" y="245" class="mono" font-size="12.5" font-weight="600" fill="#16202A">principles/</text>
+  <rect x="224" y="232" width="72" height="18" rx="4" fill="#E6EFF9"/>
+  <text x="260" y="244.5" class="mono" font-size="10" font-weight="600" fill="#1E4E8C" text-anchor="middle">24 + 1 TS</text>
+  <text x="54" y="262" class="sans" font-size="11.5" fill="#4E5D6C">On-demand engineering guidance</text>
+
+  <!-- Store item 4 -->
+  <rect x="42" y="280" width="264" height="46" rx="7" fill="#FFFFFF" stroke="#D2DCE6" stroke-width="1"/>
+  <text x="54" y="299" class="mono" font-size="12.5" font-weight="600" fill="#16202A">harness/ + home/</text>
+  <text x="54" y="316" class="sans" font-size="11.5" fill="#4E5D6C">Hooks, statusline, settings, Brewfile</text>
+
+  <!-- Store item 5 (opt-in bundles) -->
+  <line x1="42" y1="339" x2="306" y2="339" stroke="#C5D2DF" stroke-width="1" stroke-dasharray="4 3"/>
+  <rect x="42" y="352" width="264" height="48" rx="7" fill="#FFFDF9" stroke="#D4B07A" stroke-width="1.2"/>
+  <text x="54" y="372" class="mono" font-size="12.5" font-weight="600" fill="#6E4206">bundles/gamedev</text>
+  <rect x="242" y="359" width="54" height="18" rx="4" fill="#F7EFE0"/>
+  <text x="269" y="371.5" class="mono" font-size="10" font-weight="600" fill="#8C560B" text-anchor="middle">opt-in</text>
+  <text x="54" y="390" class="sans" font-size="11.5" fill="#705A3B">Art pipeline, blind review, audio, MCP</text>
+
+  <!-- CONNECTORS: Left -> Center -->
+  <path d="M 320 205 H 366" fill="none" stroke="#1E4E8C" stroke-width="2" marker-end="url(#arrow-cobalt)"/>
+  <path d="M 320 376 H 366" fill="none" stroke="#8C560B" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrow-ochre)"/>
+
+  <!-- CENTER COLUMN: Deploy Engines -->
+  <!-- Global engine -->
+  <rect x="372" y="156" width="176" height="98" rx="10" fill="#E6EFF9" stroke="#1E4E8C" stroke-width="1.5"/>
+  <text x="460" y="182" class="mono" font-size="13.5" font-weight="700" fill="#16202A" text-anchor="middle">armory apply</text>
+  <text x="460" y="201" class="mono" font-size="11" font-weight="600" fill="#1E4E8C" text-anchor="middle">via chezmoi</text>
+  <line x1="392" y1="213" x2="528" y2="213" stroke="#BDD2EA" stroke-width="1"/>
+  <text x="460" y="230" class="sans" font-size="11" fill="#324B68" text-anchor="middle">Relative symlinks, hooks,</text>
+  <text x="460" y="244" class="sans" font-size="11" fill="#324B68" text-anchor="middle">settings &amp; plugins</text>
+
+  <!-- Bundle engine -->
+  <rect x="372" y="338" width="176" height="76" rx="10" fill="#F7EFE0" stroke="#8C560B" stroke-width="1.5"/>
+  <text x="460" y="365" class="mono" font-size="13" font-weight="700" fill="#6E4206" text-anchor="middle">armory bundle</text>
+  <text x="460" y="384" class="mono" font-size="11" font-weight="600" fill="#8C560B" text-anchor="middle">per-repo attach</text>
+  <text x="460" y="401" class="sans" font-size="11" fill="#6B512D" text-anchor="middle">Zero global prompt bloat</text>
+
+  <!-- CONNECTORS: Center -> Right -->
+  <path d="M 548 188 C 574 188, 566 119, 594 119" fill="none" stroke="#1E4E8C" stroke-width="2" marker-end="url(#arrow-cobalt)"/>
+  <path d="M 548 205 H 594" fill="none" stroke="#1E4E8C" stroke-width="2" marker-end="url(#arrow-cobalt)"/>
+  <path d="M 548 222 C 574 222, 566 287, 594 287" fill="none" stroke="#1E4E8C" stroke-width="2" marker-end="url(#arrow-cobalt)"/>
+  <path d="M 548 376 H 594" fill="none" stroke="#8C560B" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrow-ochre)"/>
+
+  <!-- RIGHT COLUMN: Disposable Targets -->
+  <!-- Target 1: Claude -->
+  <rect x="600" y="84" width="332" height="70" rx="10" fill="#FFFFFF" stroke="#D2DCE6" stroke-width="1.5"/>
+  <text x="618" y="109" class="mono" font-size="14" font-weight="700" fill="#16202A">~/.claude</text>
+  <rect x="832" y="93" width="84" height="20" rx="5" fill="#E6EFF9"/>
+  <text x="874" y="106.5" class="sans" font-size="10.5" font-weight="600" fill="#1E4E8C" text-anchor="middle">Claude Code</text>
+  <text x="618" y="131" class="mono" font-size="11.5" fill="#4E5D6C">CLAUDE.md · settings.json · hooks · skills/</text>
+  <text x="618" y="146" class="sans" font-size="10.5" fill="#687889">Managed copy + relative symlinks</text>
+
+  <!-- Target 2: Codex -->
+  <rect x="600" y="168" width="332" height="70" rx="10" fill="#FFFFFF" stroke="#D2DCE6" stroke-width="1.5"/>
+  <text x="618" y="193" class="mono" font-size="14" font-weight="700" fill="#16202A">~/.codex</text>
+  <rect x="854" y="177" width="62" height="20" rx="5" fill="#E6EFF9"/>
+  <text x="885" y="190.5" class="sans" font-size="10.5" font-weight="600" fill="#1E4E8C" text-anchor="middle">Codex</text>
+  <text x="618" y="215" class="mono" font-size="11.5" fill="#4E5D6C">AGENTS.md · config.toml · rules · skills/</text>
+  <text x="618" y="230" class="sans" font-size="10.5" fill="#687889">One-time config seed + relative symlinks</text>
+
+  <!-- Target 3: Gemini -->
+  <rect x="600" y="252" width="332" height="70" rx="10" fill="#FFFFFF" stroke="#D2DCE6" stroke-width="1.5"/>
+  <text x="618" y="277" class="mono" font-size="14" font-weight="700" fill="#16202A">~/.gemini</text>
+  <rect x="794" y="261" width="122" height="20" rx="5" fill="#E6EFF9"/>
+  <text x="855" y="274.5" class="sans" font-size="10.5" font-weight="600" fill="#1E4E8C" text-anchor="middle">Gemini / Antigravity</text>
+  <text x="618" y="299" class="mono" font-size="11.5" fill="#4E5D6C">GEMINI.md · skills/</text>
+  <text x="618" y="314" class="sans" font-size="10.5" fill="#687889">Shared rules + full skill catalog</text>
+
+  <!-- Target 4: Repo bundle -->
+  <rect x="600" y="338" width="332" height="76" rx="10" fill="#FFFDF9" stroke="#B68B4C" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <text x="618" y="364" class="mono" font-size="14" font-weight="700" fill="#6E4206">your-repo/</text>
+  <rect x="816" y="348" width="100" height="20" rx="5" fill="#F7EFE0"/>
+  <text x="866" y="361.5" class="sans" font-size="10.5" font-weight="600" fill="#8C560B" text-anchor="middle">Opt-in project</text>
+  <text x="618" y="386" class="mono" font-size="11.5" fill="#6B512D">.agents/skills · .mcp.json · .codex/</text>
+  <text x="618" y="402" class="sans" font-size="10.5" fill="#8A704B">Only loaded in repos that attach the bundle</text>
+
+  <!-- Footer legend -->
+  <circle cx="34" cy="436" r="4" fill="#1E4E8C"/>
+  <text x="45" y="440" class="sans" font-size="11.5" fill="#4E5D6C">Global deploy via bootstrap.sh / armory apply</text>
+  <circle cx="332" cy="436" r="4" fill="#8C560B"/>
+  <text x="343" y="440" class="sans" font-size="11.5" fill="#4E5D6C">Repo-scoped bundle via armory bundle &lt;name&gt;</text>
+  <text x="932" y="440" class="mono" font-size="11" fill="#687889" text-anchor="end">~/.local/bin: armory · bd · bd-adopt</text>
+</svg>
