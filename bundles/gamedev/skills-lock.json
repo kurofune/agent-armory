@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "skills": {
+    "music": {
+      "source": "elevenlabs/skills",
+      "sourceType": "github",
+      "skillPath": "music/SKILL.md",
+      "computedHash": "f5307770bacfea37e8fb49aa1d5588d6af15dfdcec8a23d4bac781a0c26685de"
+    },
+    "runpod": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod/SKILL.md",
+      "computedHash": "322a2820270cf95affdde5e5a2281c3a0fa57ceb558f6727d0d76b7fef6a5dca"
+    },
+    "runpod-build-template": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-build-template/SKILL.md",
+      "computedHash": "100509f8252ceb85f78b0b7d4a2364af3d1beb3b43a53079235ad2c3b9ff978a"
+    },
+    "runpod-cloud-migrate": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-cloud-migrate/SKILL.md",
+      "computedHash": "a434612094cede8d48ac8da28bd18206ece40a44977457c4a7c966efb44725af"
+    },
+    "runpod-companion-clis": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-companion-clis/SKILL.md",
+      "computedHash": "34ef7c55915d82f33cf2e184984464b4581f78e17df8578d0475320683b27533"
+    },
+    "runpod-cost-audit": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-cost-audit/SKILL.md",
+      "computedHash": "d4f92a5bd4876a4730f82e925f8f1201d2b0953dfcbd84fbdcd1e4f83a5f2314"
+    },
+    "runpod-discovery": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-discovery/SKILL.md",
+      "computedHash": "56e5212c01dbd418827588ea55618af81cab73058c199fbd1a4118600b870fb8"
+    },
+    "runpod-endpoint-ops": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-endpoint-ops/SKILL.md",
+      "computedHash": "bcff0565f76409d2ff2840d319b0886e3303eb335f32b91239e35aa39aa72cff"
+    },
+    "runpod-flash": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-flash/SKILL.md",
+      "computedHash": "5e5005605239e729ca1f0206f79ab7d02ffa99f3e24f8eed01776bb52b90bc48"
+    },
+    "runpod-lifecycle-crud": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-lifecycle-crud/SKILL.md",
+      "computedHash": "9c128f2b69bb2fa07ce37342c634e3974eab4ff3a8adad57568dfad3ef43d1f1"
+    },
+    "runpod-mcp": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-mcp/SKILL.md",
+      "computedHash": "0489f699a52b4627ab096a0b3ce66cee24bf4b7d826eebbabe0b250a27267a55"
+    },
+    "runpod-migrate": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-migrate/SKILL.md",
+      "computedHash": "7cd55b4d4383b1db4c4d8f031d4f23fba4b52a8ab8f22c968e4e1a025c17c5ce"
+    },
+    "runpod-pod-deploy": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-pod-deploy/SKILL.md",
+      "computedHash": "26c389426287120877ad6fc06e3faf93125d6a1a93094198a206da05c849020d"
+    },
+    "runpod-pod-doctor": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-pod-doctor/SKILL.md",
+      "computedHash": "b57146e59942c523198fb9358d0b94cd84fcaac0f19a257311ba818e29d565d4"
+    },
+    "runpod-serverless-deploy": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-serverless-deploy/SKILL.md",
+      "computedHash": "6562c241b0b041668c7124cd0f2e864dc923ca4c5a055c575d64a572cd0a355e"
+    },
+    "runpod-templates": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-templates/SKILL.md",
+      "computedHash": "43d1dd22456464bc43040bd00389a07d93a9e9cea24e2509df9f4f7948e9d563"
+    },
+    "runpod-usage": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-usage/SKILL.md",
+      "computedHash": "838e75ac50c1d5264afdfccbe5c5fcede004bddb748669b8df8bc70d1021f924"
+    },
+    "runpod-vllm": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpod-vllm/SKILL.md",
+      "computedHash": "5dbce427722880f82b28a9c6cffc63c913016c686cbde549364d261b66ff0bdd"
+    },
+    "runpodctl": {
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github",
+      "skillPath": "plugins/runpod/skills/runpodctl/SKILL.md",
+      "computedHash": "840fc0fa71642318d9adb858036adad932f196b1c70d93d6908e0073208612a4"
+    },
+    "sound-effects": {
+      "source": "elevenlabs/skills",
+      "sourceType": "github",
+      "skillPath": "sound-effects/SKILL.md",
+      "computedHash": "fa468bb2890e30b6a86c6f8df58eb86f97c273a2e46f3335ab93bd96908806ba"
+    },
+    "speech-to-text": {
+      "source": "elevenlabs/skills",
+      "sourceType": "github",
+      "skillPath": "speech-to-text/SKILL.md",
+      "computedHash": "1e5c5b5fcb11bb0261089525fbe9f3709d8702e645c22cc789fae888eb7c4935"
+    },
+    "text-to-speech": {
+      "source": "elevenlabs/skills",
+      "sourceType": "github",
+      "skillPath": "text-to-speech/SKILL.md",
+      "computedHash": "3053c758ca51fbfbaa1b8fd579998156c651bfde47ba80e9350f92123a01a249"
+    },
+    "voice-changer": {
+      "source": "elevenlabs/skills",
+      "sourceType": "github",
+      "skillPath": "voice-changer/SKILL.md",
+      "computedHash": "ac221cfd29945269bed07cb410673d04b8f6386d37fc7a321c3a551cac93560f"
+    }
+  }
+}

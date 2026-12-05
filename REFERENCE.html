@@ -1,0 +1,2225 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>armory — Field Manual &amp; Reference Sheet</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #F6F8FA;
+      --surface: #EDF1F5;
+      --surface-raised: #FFFFFF;
+      --ink: #16202A;
+      --muted: #4E5D6C;
+      --cobalt: #1E4E8C;
+      --cobalt-soft: #E6EFF9;
+      --ochre: #8C560B;
+      --ochre-soft: #F7EFE0;
+      --rule: #D2DCE6;
+      --rule-strong: #9EB0C2;
+      --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+      --rail-w: 224px;
+    }
+
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --paper: #121820;
+      --surface: #19222D;
+      --surface-raised: #1F2A37;
+      --ink: #E6EDF5;
+      --muted: #98A8B9;
+      --cobalt: #78AEF0;
+      --cobalt-soft: #1B2D45;
+      --ochre: #E3AE59;
+      --ochre-soft: #312615;
+      --rule: #2A3746;
+      --rule-strong: #46586D;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+    }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+    }
+
+    a {
+      color: var(--cobalt);
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    a:hover {
+      text-decoration-thickness: 2px;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--cobalt);
+      outline-offset: 2px;
+    }
+
+    code, pre {
+      font-family: var(--font-mono);
+    }
+
+    code {
+      font-size: 0.875em;
+      background: var(--surface);
+      padding: 0.12em 0.36em;
+      border-radius: 3px;
+      color: var(--ink);
+    }
+
+    pre {
+      margin: 0;
+      font-size: 0.85rem;
+      line-height: 1.55;
+      overflow-x: auto;
+    }
+
+    .shell {
+      display: grid;
+      grid-template-columns: var(--rail-w) minmax(0, 1fr);
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    /* Sticky left manual rail */
+    .rail {
+      position: sticky;
+      top: 0;
+      align-self: start;
+      padding: 28px 20px 28px 24px;
+      border-right: 1px solid var(--rule);
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .brand-name {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    .brand-sub {
+      font-size: 0.84rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .rail-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .rail-nav a {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 6px 8px;
+      margin: 0 -8px;
+      border-radius: 4px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--muted);
+      text-decoration: none;
+    }
+
+    .rail-nav a:hover {
+      color: var(--ink);
+      background: var(--surface);
+    }
+
+    .rail-nav a.is-active {
+      color: var(--cobalt);
+      background: var(--cobalt-soft);
+      font-weight: 600;
+    }
+
+    .rail-count {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rail-nav a.is-active .rail-count {
+      color: var(--cobalt);
+    }
+
+    .rail-foot {
+      margin-top: auto;
+      padding-top: 16px;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .theme-btn {
+      align-self: flex-start;
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      padding: 5px 10px;
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .theme-btn:hover {
+      border-color: var(--rule-strong);
+    }
+
+    /* Main manual column */
+    .main {
+      padding: 40px 48px 96px;
+      min-width: 0;
+    }
+
+    .content-block {
+      max-width: 820px;
+      min-width: 0;
+    }
+
+    .prose {
+      max-width: 66ch;
+    }
+
+    .section {
+      padding: 48px 0;
+      border-top: 1px solid var(--rule);
+      scroll-margin-top: 24px;
+      min-width: 0;
+    }
+
+    .section:first-child {
+      padding-top: 0;
+      border-top: none;
+    }
+
+    h1 {
+      margin: 0 0 14px;
+      font-size: clamp(2rem, 3.6vw, 2.75rem);
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.55rem;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    h3 {
+      margin: 24px 0 8px;
+      font-size: 1.08rem;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    p {
+      margin: 0 0 14px;
+    }
+
+    .lead {
+      font-size: 1.08rem;
+      color: var(--muted);
+      line-height: 1.6;
+      max-width: 64ch;
+      margin-bottom: 24px;
+    }
+
+    .inventory-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px 24px;
+      padding: 14px 0;
+      margin-bottom: 28px;
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .inventory-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .inventory-val {
+      font-size: 1.15rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
+
+    .inventory-desc {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    /* Hero centerpiece: Interactive Situation Dispatch */
+    .dispatch {
+      background: var(--surface-raised);
+      border: 1px solid var(--rule-strong);
+      border-top: 3px solid var(--cobalt);
+      border-radius: 4px;
+      padding: 22px 24px;
+    }
+
+    .dispatch-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .dispatch-title {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .dispatch-hint {
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .scenario-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .scenario-btn {
+      appearance: none;
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      padding: 7px 12px;
+      font-family: var(--font-sans);
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .scenario-btn:hover {
+      border-color: var(--cobalt);
+      color: var(--cobalt);
+    }
+
+    .scenario-btn[aria-pressed="true"] {
+      background: var(--cobalt);
+      border-color: var(--cobalt);
+      color: #FFFFFF;
+    }
+
+    [data-theme="dark"] .scenario-btn[aria-pressed="true"] {
+      color: #0D141C;
+      font-weight: 600;
+    }
+
+    .dispatch-card {
+      background: var(--surface);
+      border-radius: 4px;
+      padding: 18px 20px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 24px;
+    }
+
+    .dispatch-wide {
+      grid-column: 1 / -1;
+    }
+
+    .field-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .field-val {
+      font-size: 0.94rem;
+      color: var(--ink);
+      line-height: 1.5;
+    }
+
+    .prompt-sample {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      background: var(--surface-raised);
+      border: 1px solid var(--rule);
+      padding: 6px 10px;
+      border-radius: 3px;
+      color: var(--ink);
+    }
+
+    /* Architecture SVG frame */
+    .diagram-frame {
+      margin: 24px 0;
+      padding: 20px;
+      background: var(--surface-raised);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      overflow-x: auto;
+    }
+
+    .diagram-frame svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      min-width: 620px;
+    }
+
+    /* Two-column ruled directory map */
+    .dir-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 16px;
+      font-size: 0.92rem;
+    }
+
+    .dir-table th,
+    .dir-table td {
+      text-align: left;
+      vertical-align: top;
+      padding: 10px 12px 10px 0;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .dir-table th {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--muted);
+      border-bottom: 1px solid var(--rule-strong);
+    }
+
+    .dir-table td:first-child {
+      white-space: nowrap;
+      width: 190px;
+    }
+
+    /* Philosophy ruled list */
+    .philosophy-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px 36px;
+      margin-top: 20px;
+    }
+
+    .philosophy-item {
+      padding-top: 14px;
+      border-top: 2px solid var(--rule-strong);
+    }
+
+    .philosophy-item h3 {
+      margin: 0 0 6px;
+      font-size: 1rem;
+    }
+
+    .philosophy-item p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .allowlist-box {
+      margin-top: 24px;
+      padding: 18px 20px;
+      background: var(--surface);
+      border-left: 3px solid var(--ochre);
+      border-radius: 0 4px 4px 0;
+    }
+
+    .allowlist-box h3 {
+      margin: 0 0 8px;
+      font-size: 0.98rem;
+    }
+
+    .allowlist-box ol {
+      margin: 0;
+      padding-left: 20px;
+      font-size: 0.92rem;
+    }
+
+    .allowlist-box li {
+      margin-bottom: 4px;
+    }
+
+    /* Playbooks master-detail ledger */
+    .pb-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .toggle-btn {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      padding: 6px 12px;
+      font-family: var(--font-sans);
+      font-size: 0.86rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .toggle-btn:hover {
+      border-color: var(--cobalt);
+      color: var(--cobalt);
+    }
+
+    .playbook-workspace {
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      background: var(--surface-raised);
+    }
+
+    .playbook-list {
+      border-right: 1px solid var(--rule);
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .pb-tab {
+      text-align: left;
+      background: transparent;
+      border: none;
+      border-radius: 3px;
+      padding: 9px 10px;
+      cursor: pointer;
+      font-family: var(--font-sans);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .pb-tab:hover {
+      background: var(--surface);
+    }
+
+    .pb-tab[aria-selected="true"] {
+      background: var(--cobalt-soft);
+      color: var(--cobalt);
+    }
+
+    .pb-tab-name {
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
+    .pb-tab-tag {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.3;
+    }
+
+    .pb-tab[aria-selected="true"] .pb-tab-tag {
+      color: var(--cobalt);
+    }
+
+    .playbook-detail {
+      padding: 22px 26px;
+    }
+
+    .pb-detail-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .pb-detail-title {
+      margin: 0;
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    .pb-summary {
+      font-size: 0.95rem;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    .pb-steps {
+      margin: 0 0 18px;
+      padding-left: 20px;
+      font-size: 0.93rem;
+    }
+
+    .pb-steps li {
+      margin-bottom: 8px;
+    }
+
+    .pb-meta {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 20px;
+      padding-top: 14px;
+      border-top: 1px solid var(--rule);
+      font-size: 0.88rem;
+    }
+
+    .pb-all-list {
+      display: none;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .pb-all-list.is-visible {
+      display: flex;
+    }
+
+    .playbook-workspace.is-hidden {
+      display: none;
+    }
+
+    .pb-flat-entry {
+      padding: 18px 20px;
+      background: var(--surface-raised);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+    }
+
+    /* Skills catalog */
+    .catalog-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin: 18px 0 20px;
+    }
+
+    .search-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .search-input {
+      flex: 1 1 260px;
+      padding: 8px 12px;
+      border: 1px solid var(--rule-strong);
+      border-radius: 4px;
+      background: var(--surface-raised);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 0.94rem;
+    }
+
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .filter-btn {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      padding: 5px 10px;
+      font-family: var(--font-sans);
+      font-size: 0.84rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .filter-btn:hover {
+      color: var(--ink);
+      border-color: var(--rule-strong);
+    }
+
+    .filter-btn[aria-pressed="true"] {
+      background: var(--cobalt-soft);
+      border-color: var(--cobalt);
+      color: var(--cobalt);
+      font-weight: 600;
+    }
+
+    .result-count {
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .skill-ledger {
+      border-top: 2px solid var(--rule-strong);
+    }
+
+    .skill-row {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 10px 24px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .skill-row[hidden] {
+      display: none;
+    }
+
+    .skill-ident {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .skill-name {
+      font-family: var(--font-mono);
+      font-size: 0.94rem;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .skill-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 3px;
+      line-height: 1.4;
+    }
+
+    .badge-auto {
+      background: var(--cobalt-soft);
+      color: var(--cobalt);
+    }
+
+    .badge-slash {
+      background: var(--ochre-soft);
+      color: var(--ochre);
+    }
+
+    .badge-cat {
+      background: var(--surface);
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .skill-body {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .skill-desc {
+      font-size: 0.94rem;
+      color: var(--ink);
+      margin: 0;
+    }
+
+    .skill-usage {
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .empty-state {
+      display: none;
+      padding: 24px 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    .empty-state.is-visible {
+      display: block;
+    }
+
+    /* Principles index */
+    .principle-group {
+      margin-top: 24px;
+    }
+
+    .principle-group-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 6px;
+      border-bottom: 2px solid var(--rule-strong);
+      margin-bottom: 4px;
+    }
+
+    .principle-group-head h3 {
+      margin: 0;
+      font-size: 1.02rem;
+    }
+
+    .principle-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    .principle-table td {
+      padding: 8px 12px 8px 0;
+      border-bottom: 1px solid var(--rule);
+      vertical-align: top;
+    }
+
+    .principle-table td:first-child {
+      width: 240px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .principle-file {
+      display: block;
+      margin-top: 2px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 400;
+      color: var(--muted);
+    }
+
+    /* Dual transport comparison table */
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 18px 0;
+      font-size: 0.91rem;
+    }
+
+    .compare-table th,
+    .compare-table td {
+      text-align: left;
+      vertical-align: top;
+      padding: 11px 14px;
+      border: 1px solid var(--rule);
+    }
+
+    .compare-table th {
+      background: var(--surface);
+      font-weight: 600;
+      font-size: 0.88rem;
+    }
+
+    .compare-table td:first-child {
+      font-weight: 600;
+      width: 165px;
+      background: var(--surface);
+    }
+
+    /* Command blocks with copy button */
+    .cmd-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .cmd-block {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+    }
+
+    .cmd-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .cmd-caption {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .copy-btn {
+      flex-shrink: 0;
+      background: var(--surface-raised);
+      color: var(--ink);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--cobalt);
+      color: var(--cobalt);
+    }
+
+    .callout-note {
+      margin-top: 18px;
+      padding: 14px 16px;
+      background: var(--cobalt-soft);
+      border-left: 3px solid var(--cobalt);
+      border-radius: 0 4px 4px 0;
+      font-size: 0.92rem;
+    }
+
+    /* Responsive mobile layout */
+    @media (max-width: 900px) {
+      .shell {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .rail {
+        position: sticky;
+        top: 0;
+        height: auto;
+        z-index: 20;
+        background: var(--paper);
+        border-right: none;
+        border-bottom: 1px solid var(--rule);
+        padding: 12px 16px;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .brand {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+        padding-bottom: 8px;
+      }
+
+      .brand-sub { display: none; }
+
+      .rail-nav {
+        flex-direction: row;
+        overflow-x: auto;
+        gap: 6px;
+        padding-bottom: 2px;
+        max-width: 100%;
+      }
+
+      .rail-nav a {
+        white-space: nowrap;
+        margin: 0;
+        padding: 5px 9px;
+      }
+
+      .rail-count { display: none; }
+
+      .rail-foot {
+        margin-top: 0;
+        padding-top: 0;
+        border-top: none;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .rail-foot span { display: none; }
+
+      .main {
+        padding: 24px 16px 64px;
+        overflow-x: clip;
+      }
+
+      .inventory-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .dispatch,
+      .dispatch-card,
+      .playbook-detail,
+      .pb-flat-entry,
+      .allowlist-box {
+        padding: 16px;
+      }
+
+      .prompt-sample,
+      code {
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+
+      .dispatch-card,
+      .philosophy-grid,
+      .playbook-workspace,
+      .pb-meta,
+      .skill-row {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .playbook-list {
+        border-right: none;
+        border-bottom: 1px solid var(--rule);
+        flex-direction: row;
+        overflow-x: auto;
+        max-width: 100%;
+      }
+
+      .pb-tab {
+        min-width: 145px;
+        flex-shrink: 0;
+      }
+
+      .diagram-frame {
+        padding: 12px;
+        max-width: 100%;
+      }
+
+      .dir-table,
+      .compare-table,
+      .principle-table {
+        display: block;
+        overflow-x: auto;
+        max-width: 100%;
+      }
+
+      .dir-table td:first-child,
+      .principle-table td:first-child {
+        width: auto;
+        white-space: nowrap;
+        padding-right: 14px;
+      }
+
+      .dir-table td:first-child code {
+        word-break: normal;
+        overflow-wrap: normal;
+      }
+    }
+
+    @media print {
+      :root, [data-theme="dark"] {
+        color-scheme: light;
+        --paper: #FFFFFF;
+        --surface: #F4F6F8;
+        --surface-raised: #FFFFFF;
+        --ink: #16202A;
+        --muted: #4E5D6C;
+        --cobalt: #1E4E8C;
+        --cobalt-soft: #E6EFF9;
+        --ochre: #8C560B;
+        --ochre-soft: #F7EFE0;
+        --rule: #D2DCE6;
+        --rule-strong: #9EB0C2;
+      }
+      .rail, .scenario-list, .catalog-controls, .pb-controls, .copy-btn {
+        display: none !important;
+      }
+      .shell { display: block; }
+      .main { padding: 0; }
+      .playbook-workspace { display: none !important; }
+      .pb-all-list { display: flex !important; }
+      .skill-row[hidden] { display: grid !important; }
+      .section { break-inside: avoid-page; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail" aria-label="Manual navigation">
+      <div class="brand">
+        <a class="brand-name" href="#overview">armory</a>
+        <span class="brand-sub">Canonical agent toolroom at <code>~/.agents</code></span>
+      </div>
+
+      <nav class="rail-nav" id="railNav">
+        <a href="#overview" class="is-active">Overview</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#philosophy">Philosophy</a>
+        <a href="#playbooks">Playbooks <span class="rail-count">9</span></a>
+        <a href="#skills">Skills catalog <span class="rail-count">28</span></a>
+        <a href="#principles">Principles <span class="rail-count">24</span></a>
+        <a href="#transport">Dual transport</a>
+        <a href="#operations">CLI &amp; operations</a>
+      </nav>
+
+      <div class="rail-foot">
+        <button type="button" class="theme-btn" id="themeToggle">Switch to light mode</button>
+        <span>Edit in <code>~/.agents</code>, deploy with <code>armory apply</code>.</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="content-block">
+
+        <!-- 1. OVERVIEW & SITUATION DISPATCH -->
+        <section id="overview" class="section">
+          <h1>armory field manual</h1>
+          <p class="lead">
+            One git-tracked store at <code>~/.agents</code> that equips Claude Code, Codex, and Gemini/Antigravity with shared operating rules, a playbook router (<code>commander</code>), 24 engineering principles, and 28 skills. Every harness directory stays disposable.
+          </p>
+
+          <div class="inventory-strip" aria-label="Store inventory">
+            <div class="inventory-item">
+              <span class="inventory-val">3 harnesses</span>
+              <span class="inventory-desc">Claude Code, Codex, Gemini</span>
+            </div>
+            <div class="inventory-item">
+              <span class="inventory-val">9 playbooks</span>
+              <span class="inventory-desc">Loaded on demand by commander</span>
+            </div>
+            <div class="inventory-item">
+              <span class="inventory-val">28 skills</span>
+              <span class="inventory-desc">11 automatic, 17 slash-only</span>
+            </div>
+            <div class="inventory-item">
+              <span class="inventory-val">24 principles</span>
+              <span class="inventory-desc">Plain markdown, zero idle cost</span>
+            </div>
+          </div>
+
+          <div class="dispatch" aria-label="Interactive situation finder">
+            <div class="dispatch-head">
+              <h2 class="dispatch-title">What are you doing right now?</h2>
+              <span class="dispatch-hint">Pick a situation to see which playbook, skill, or phrase to reach for.</span>
+            </div>
+
+            <div class="scenario-list" id="scenarioList" role="group" aria-label="Common developer situations">
+              <button type="button" class="scenario-btn" data-scenario="bug" aria-pressed="true">Fixing a bug</button>
+              <button type="button" class="scenario-btn" data-scenario="feature" aria-pressed="false">Building a feature</button>
+              <button type="button" class="scenario-btn" data-scenario="refactor" aria-pressed="false">Cleaning up code</button>
+              <button type="button" class="scenario-btn" data-scenario="perf" aria-pressed="false">Making it faster</button>
+              <button type="button" class="scenario-btn" data-scenario="design" aria-pressed="false">Uncertain design</button>
+              <button type="button" class="scenario-btn" data-scenario="unattended" aria-pressed="false">Walking away</button>
+              <button type="button" class="scenario-btn" data-scenario="audit" aria-pressed="false">Auditing a diff</button>
+              <button type="button" class="scenario-btn" data-scenario="pause" aria-pressed="false">Pausing or resuming</button>
+            </div>
+
+            <div class="dispatch-card" id="dispatchCard" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <!-- 2. ARCHITECTURE -->
+        <section id="architecture" class="section">
+          <h2>How armory fits together</h2>
+          <p class="prose">
+            Nothing is duplicated across tools. You edit once in <code>~/.agents</code>, and <code>armory apply</code> (backed by chezmoi) creates relative symlinks into every enabled harness listed in <code>harnesses.toml</code>. On non-trivial work, a single line in <code>AGENTS.md</code> points the agent at <code>commander</code>, which opens only the one playbook and the few principles that task actually needs.
+          </p>
+
+          <div class="diagram-frame" role="img" aria-label="Architecture diagram showing AGENTS.md routing through commander to playbooks, principles, and skills, deployed via chezmoi to Claude Code, Codex, and Gemini">
+            <svg viewBox="0 0 760 278" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--rule-strong)"/>
+                </marker>
+                <marker id="arrow-cobalt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--cobalt)"/>
+                </marker>
+              </defs>
+
+              <!-- Column 1: Always-on floor -->
+              <rect x="12" y="20" width="166" height="96" rx="4" fill="var(--cobalt-soft)" stroke="var(--cobalt)" stroke-width="1.5"/>
+              <text x="26" y="45" font-family="IBM Plex Sans, sans-serif" font-size="13" font-weight="700" fill="var(--cobalt)">AGENTS.md</text>
+              <text x="26" y="65" font-family="IBM Plex Sans, sans-serif" font-size="11.5" fill="var(--ink)">Always-on floor</text>
+              <text x="26" y="83" font-family="IBM Plex Sans, sans-serif" font-size="11" fill="var(--muted)">10 core rules +</text>
+              <text x="26" y="99" font-family="IBM Plex Sans, sans-serif" font-size="11" fill="var(--muted)">1-line commander pointer</text>
+
+              <!-- Arrow AGENTS -> commander -->
+              <line x1="178" y1="68" x2="222" y2="68" stroke="var(--cobalt)" stroke-width="1.5" marker-end="url(#arrow-cobalt)"/>
+
+              <!-- Column 2: Commander router -->
+              <rect x="228" y="20" width="194" height="96" rx="4" fill="var(--surface)" stroke="var(--rule-strong)" stroke-width="1.5"/>
+              <text x="242" y="45" font-family="IBM Plex Mono, monospace" font-size="12.5" font-weight="500" fill="var(--ink)">skills/commander/</text>
+              <text x="242" y="65" font-family="IBM Plex Sans, sans-serif" font-size="11.5" fill="var(--ink)">SKILL.md + worker.md</text>
+              <text x="242" y="83" font-family="IBM Plex Sans, sans-serif" font-size="11" fill="var(--muted)">Matches task to 1 of 9</text>
+              <text x="242" y="99" font-family="IBM Plex Sans, sans-serif" font-size="11" fill="var(--muted)">playbooks; sets transport</text>
+
+              <!-- Arrow commander -> playbooks/principles/skills -->
+              <line x1="422" y1="48" x2="470" y2="48" stroke="var(--rule-strong)" stroke-width="1.5" marker-end="url(#arrow)"/>
+              <line x1="422" y1="90" x2="470" y2="112" stroke="var(--rule-strong)" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+              <!-- Column 3: On-demand libraries -->
+              <rect x="476" y="16" width="270" height="62" rx="4" fill="var(--paper)" stroke="var(--rule-strong)" stroke-width="1.2"/>
+              <text x="490" y="38" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="500" fill="var(--ink)">commander/playbooks/ (9)</text>
+              <text x="490" y="57" font-family="IBM Plex Sans, sans-serif" font-size="11" fill="var(--muted)">bug-fix, feature, refactor, perf, ship...</text>
+              <text x="490" y="71" font-family="IBM Plex Sans, sans-serif" font-size="10.5" fill="var(--muted)">Loaded only when matched; all land via ship.md</text>
+
+              <rect x="476" y="90" width="270" height="62" rx="4" fill="var(--paper)" stroke="var(--rule-strong)" stroke-width="1.2"/>
+              <text x="490" y="112" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="500" fill="var(--ink)">principles/ (24 + INDEX.md)</text>
+              <text x="490" y="131" font-family="IBM Plex Sans, sans-serif" font-size="11" fill="var(--muted)">Outside skills/ so zero slash-menu clutter.</text>
+              <text x="490" y="145" font-family="IBM Plex Sans, sans-serif" font-size="10.5" fill="var(--muted)">Read in full before citing in a reply.</text>
+
+              <rect x="476" y="164" width="270" height="62" rx="4" fill="var(--paper)" stroke="var(--rule-strong)" stroke-width="1.2"/>
+              <text x="490" y="186" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="500" fill="var(--ink)">skills/ (28 total)</text>
+              <text x="490" y="205" font-family="IBM Plex Sans, sans-serif" font-size="11" fill="var(--cobalt)">11 model-invocable (lightweight triggers)</text>
+              <text x="490" y="219" font-family="IBM Plex Sans, sans-serif" font-size="11" fill="var(--ochre)">17 slash-only (zero idle context tokens)</text>
+
+              <!-- Deployment bar across bottom -->
+              <line x1="95" y1="116" x2="95" y2="188" stroke="var(--rule-strong)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+              <line x1="325" y1="116" x2="325" y2="188" stroke="var(--rule-strong)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+
+              <rect x="12" y="194" width="410" height="70" rx="4" fill="var(--surface)" stroke="var(--rule-strong)" stroke-width="1.5"/>
+              <text x="26" y="217" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="500" fill="var(--ink)">armory apply (chezmoi + harnesses.toml)</text>
+              <text x="26" y="236" font-family="IBM Plex Sans, sans-serif" font-size="11.5" fill="var(--muted)">Relative symlinks into every enabled harness:</text>
+              <text x="26" y="253" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--ink)">~/.claude/   ~/.codex/   ~/.gemini/   ~/.local/bin/</text>
+            </svg>
+          </div>
+
+          <h3>Directory map</h3>
+          <table class="dir-table">
+            <thead>
+              <tr>
+                <th>Path</th>
+                <th>Role</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>AGENTS.md</code></td>
+                <td>Global rules loaded by Claude Code (<code>~/.claude/CLAUDE.md</code>), Codex (<code>~/.codex/AGENTS.md</code>), and Gemini/Antigravity (<code>~/.gemini/GEMINI.md</code>). Contains the 1-line pointer to <code>commander</code>.</td>
+              </tr>
+              <tr>
+                <td><code>principles/</code></td>
+                <td><code>INDEX.md</code> plus 24 plain markdown engineering principles. Kept outside <code>skills/</code> so they add zero idle tokens and zero slash-command clutter.</td>
+              </tr>
+              <tr>
+                <td><code>skills/</code></td>
+                <td>28 skills symlinked into all three harnesses via <code>harnesses.toml</code> (<code>skills = "*"</code>). Includes <code>commander</code>, 18 new standalone engineering tools, and 9 general-purpose skills.</td>
+              </tr>
+              <tr>
+                <td><code>bundles/</code></td>
+                <td>Repo-scoped skill and MCP bundles (such as <code>gamedev</code> with fal-ai tools). Attached per repository with <code>armory bundle &lt;name&gt;</code>.</td>
+              </tr>
+              <tr>
+                <td><code>harness/</code></td>
+                <td>Per-harness settings, hooks, statuslines, rules, and output styles (<code>claude/</code>, <code>codex/</code>, <code>secrets/</code>).</td>
+              </tr>
+              <tr>
+                <td><code>home/</code></td>
+                <td>Chezmoi source root (<code>.chezmoiroot</code>) containing relative <code>symlink_*</code> entries and <code>.chezmoiscripts/</code> for Brewfile, skill links, Codex seed, and Claude plugins.</td>
+              </tr>
+              <tr>
+                <td><code>bin/</code> &amp; <code>scripts/</code></td>
+                <td><code>armory</code>, <code>bd</code>, and <code>bd-adopt</code> CLI helpers plus <code>bootstrap.sh</code>, freshness checkers, and the 228-test pytest suite.</td>
+              </tr>
+              <tr>
+                <td><code>CURRENT.md</code></td>
+                <td>Live operational state, assumptions, open claims, and stop conditions checked at session start.</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- 3. PHILOSOPHY -->
+        <section id="philosophy" class="section">
+          <h2>Philosophy and guardrails</h2>
+          <p class="prose">
+            <code>armory</code> synthesizes ideas from Cursor's <code>pstack</code> (scientific playbooks, engineering principles, adversarial verification) and <code>tstack</code> (bounded cross-family review loops, walk-away autonomy), stripped of Cursor lock-in and tailored for solo trunk-first engineering across three harnesses.
+          </p>
+
+          <div class="philosophy-grid">
+            <div class="philosophy-item">
+              <h3>Zero idle context tax</h3>
+              <p>Only 11 skills carry always-loaded model descriptions. The other 17 skills set <code>disable-model-invocation: true</code>, and all 24 principles live outside <code>skills/</code>. Nothing consumes context until you or a playbook explicitly reads it.</p>
+            </div>
+            <div class="philosophy-item">
+              <h3>Trunk-first, PR-aware</h3>
+              <p>On solo repos, normal work lands straight on <code>main</code> once verified. Saying "full stop" or "hold" branches to a local unpushed <code>review/&lt;slug&gt;</code> before the first commit. Protected or team repos automatically follow PR flow.</p>
+            </div>
+            <div class="philosophy-item">
+              <h3>Beads-safe step tracking</h3>
+              <p>In repos with <code>.beads/</code>, beads owns issue tracking. Playbooks never invoke <code>TodoWrite</code> or write markdown task checklists; multi-phase plans become an epic plus child beads with verification predicates in <code>--acceptance</code>, and every <code>git push</code> pairs with <code>bd dolt push</code>.</p>
+            </div>
+            <div class="philosophy-item">
+              <h3>Proof beats self-report</h3>
+              <p>Done means verified on the real surface with the command and output recorded. Visual changes require inspecting screenshots. Subagent reports and handoffs are verified against <code>git log</code> and the live tree before acting.</p>
+            </div>
+            <div class="philosophy-item">
+              <h3>Single landing engine</h3>
+              <p>Every build playbook hands off to <code>playbooks/ship.md</code>. Walk-away triggers (<code>full-send</code> and <code>full-stop</code>) wrap <code>ship.md</code> to add only the autonomy grant and stop point, preventing duplicate review loops or accidental privilege escalation.</p>
+            </div>
+            <div class="philosophy-item">
+              <h3>Dynamic model discovery</h3>
+              <p>No static model config file to go stale. Cross-model skills inspect live providers via T3 Code's <code>orchestrator_capabilities</code> or installed CLIs on <code>PATH</code>, and degrade gracefully to a fresh same-family reviewer instead of dead-ending.</p>
+            </div>
+          </div>
+
+          <div class="allowlist-box">
+            <h3>Strict 5-case comment allowlist (enforced in commander, worker.md, and no-comments)</h3>
+            <p class="prose" style="margin-bottom: 10px; font-size: 0.9rem; color: var(--muted);">
+              Comments that narrate code or excuse a workaround are deleted; surprises in our own code get refactored instead. Only five kinds of comments survive:
+            </p>
+            <ol>
+              <li>Legal or license headers.</li>
+              <li>Non-obvious behavior forced by an external dependency, platform, vendor, or protocol we cannot reshape.</li>
+              <li>Style-only formatter or lint ignores (never correctness, type, or safety suppressions).</li>
+              <li>Public API contract doc comments (exported interfaces, library entry points, CLI flags).</li>
+              <li>Issue or RFC links explaining a constraint code itself cannot express.</li>
+            </ol>
+          </div>
+        </section>
+
+        <!-- 4. THE 9 PLAYBOOKS -->
+        <section id="playbooks" class="section">
+          <div class="pb-controls">
+            <div>
+              <h2 style="margin-bottom: 4px;">The 9 playbooks</h2>
+              <p class="prose" style="margin: 0; color: var(--muted); font-size: 0.94rem;">
+                Located in <code>skills/commander/playbooks/</code>. Commander matches your task to one playbook and reads only that file.
+              </p>
+            </div>
+            <button type="button" class="toggle-btn" id="pbViewToggle" aria-pressed="false">Show all 9 expanded</button>
+          </div>
+
+          <div class="playbook-workspace" id="pbWorkspace">
+            <div class="playbook-list" id="pbTabs" role="tablist" aria-label="Commander playbooks"></div>
+            <div class="playbook-detail" id="pbDetail" role="tabpanel"></div>
+          </div>
+
+          <div class="pb-all-list" id="pbAllList"></div>
+        </section>
+
+        <!-- 5. SKILLS CATALOG (ALL 28) -->
+        <section id="skills" class="section">
+          <h2>Skills catalog</h2>
+          <p class="prose">
+            Every skill in <code>~/.agents/skills/</code> is linked into Claude Code, Codex, and Gemini/Antigravity. <strong>Automatic</strong> skills fire from natural phrasing (or slash command). <strong>Slash only</strong> skills cost zero idle tokens: invoke them with <code>/&lt;name&gt;</code> directly, or let a Commander playbook read their <code>SKILL.md</code> on demand.
+          </p>
+
+          <div class="catalog-controls">
+            <div class="search-row">
+              <input type="search" id="skillSearch" class="search-input" placeholder="Search skills by name, purpose, or trigger (e.g. review, perf, worktree, handoff)..." aria-label="Filter skills">
+              <div class="filter-row" role="group" aria-label="Filter by invocation mode" id="modeFilters">
+                <button type="button" class="filter-btn" data-mode="all" aria-pressed="true">All (28)</button>
+                <button type="button" class="filter-btn" data-mode="auto" aria-pressed="false">Automatic (11)</button>
+                <button type="button" class="filter-btn" data-mode="slash" aria-pressed="false">Slash only (17)</button>
+              </div>
+            </div>
+
+            <div class="filter-row" role="group" aria-label="Filter by category" id="catFilters">
+              <button type="button" class="filter-btn" data-cat="all" aria-pressed="true">All categories</button>
+              <button type="button" class="filter-btn" data-cat="Router & Shipping" aria-pressed="false">Router &amp; Shipping</button>
+              <button type="button" class="filter-btn" data-cat="Review & QA" aria-pressed="false">Review &amp; QA</button>
+              <button type="button" class="filter-btn" data-cat="Understand & Design" aria-pressed="false">Understand &amp; Design</button>
+              <button type="button" class="filter-btn" data-cat="Verify & Audit" aria-pressed="false">Verify &amp; Audit</button>
+              <button type="button" class="filter-btn" data-cat="Hygiene & Writing" aria-pressed="false">Hygiene &amp; Writing</button>
+              <button type="button" class="filter-btn" data-cat="Workspace & Research" aria-pressed="false">Workspace &amp; Research</button>
+            </div>
+          </div>
+
+          <div class="result-count" id="skillCount">Showing 28 of 28 skills</div>
+          <div class="skill-ledger" id="skillLedger"></div>
+          <div class="empty-state" id="skillEmpty">No skills match that filter. Clear the search box or switch back to "All categories".</div>
+        </section>
+
+        <!-- 6. THE 24 PRINCIPLES -->
+        <section id="principles" class="section">
+          <h2>The 24 engineering principles</h2>
+          <p class="prose">
+            Stored as plain markdown files in <code>~/.agents/principles/</code> alongside <code>INDEX.md</code>. Commander's rule is strict: an agent reads the principle file in full before applying it, and in its reply cites only principles actually read during that session along with the specific decision each changed.
+          </p>
+
+          <div id="principlesContainer"></div>
+        </section>
+
+        <!-- 7. DUAL TRANSPORT & WORKER CONTRACT -->
+        <section id="transport" class="section">
+          <h2>Dual transport and worker contract</h2>
+          <p class="prose">
+            Every multi-model or parallel skill (<code>review-loop</code>, <code>council</code>, <code>arena</code>, <code>interrogate</code>, <code>swarm</code>, and <code>show-me-your-work</code>) runs in both T3 Code and Ghostty/Herdr without changing how you invoke it.
+          </p>
+
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>Mechanism</th>
+                <th>Inside T3 Code</th>
+                <th>Outside T3 Code (Ghostty / Herdr / CLI)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Model discovery</td>
+                <td>Calls <code>orchestrator_capabilities</code> once per thread to resolve live providers and models.</td>
+                <td>Detects installed headless CLIs on <code>PATH</code>: <code>codex exec</code>, <code>claude -p</code>, <code>gemini -p</code>.</td>
+              </tr>
+              <tr>
+                <td>Cross-family calls</td>
+                <td>Spawns <code>delegate_task</code> (<code>role: "review"</code> read-only; fresh delegate per round, never <code>t3_thread_send</code>).</td>
+                <td>Runs headless CLIs in parallel subprocesses. Never splits Herdr panes unless explicitly asked.</td>
+              </tr>
+              <tr>
+                <td>Same-provider fan-out</td>
+                <td>Native subagent when same provider and no worktree needed; <code>delegate_task</code> otherwise.</td>
+                <td>Harness native subagent tool (Claude <code>Agent</code>, Codex <code>spawn_agent</code>).</td>
+              </tr>
+              <tr>
+                <td>Isolated edits</td>
+                <td><code>delegate_task</code> with <code>isolation: "worktree"</code>.</td>
+                <td>Git worktrees under <code>/tmp/&lt;repo&gt;-&lt;slug&gt;/</code>, removed on cleanup so scratch files never touch <code>main</code>.</td>
+              </tr>
+              <tr>
+                <td>PR monitoring</td>
+                <td><code>watch_pull_request</code> (and <code>unwatch_pull_request</code> before handback).</td>
+                <td><code>gh pr checks --watch</code> on PR repos.</td>
+              </tr>
+              <tr>
+                <td>Single-provider fallback</td>
+                <td colspan="2">If only one provider is reachable or authenticated, skills never dead-end: they spawn a fresh-context same-family reviewer and explicitly label the result <code>same-family fallback</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h3>The worker contract (<code>skills/commander/worker.md</code>)</h3>
+          <p class="prose">
+            Line 1 of every subagent or delegate kickoff is <code>Read ~/.agents/skills/commander/worker.md before anything else.</code> That gives every spawned agent seven invariants without bloating the parent prompt: propagate the contract to nested agents, treat the kickoff bar as the whole bar, block only on real failures at this head, never pause for reversible choices, follow the 5-case comment allowlist, stage explicitly by path, and never push, merge, or mutate <code>bd</code> state (method and proof only; parallel worktrees commit only to their assigned branch while the parent integrates, updates beads, and lands once).
+          </p>
+        </section>
+
+        <!-- 8. CLI & OPERATIONS -->
+        <section id="operations" class="section">
+          <h2>CLI and daily operations</h2>
+          <p class="prose">
+            <code>bin/armory</code> is symlinked into <code>~/.local/bin/armory</code>. Treat <code>~/.claude</code>, <code>~/.codex</code>, and <code>~/.gemini</code> as generated output: edit files only inside <code>~/.agents</code>, test, diff, and apply.
+          </p>
+
+          <div class="cmd-list">
+            <div class="cmd-block">
+              <div class="cmd-meta">
+                <span class="cmd-caption">Run the full verification suite (228 tests: slash-ref invariants, symlink checks, sandbox chezmoi bootstrap)</span>
+                <pre><code>armory test</code></pre>
+              </div>
+              <button type="button" class="copy-btn" data-copy="armory test">Copy</button>
+            </div>
+
+            <div class="cmd-block">
+              <div class="cmd-meta">
+                <span class="cmd-caption">Preview and deploy changes from ~/.agents into Claude Code, Codex, and Gemini</span>
+                <pre><code>armory diff &amp;&amp; armory apply</code></pre>
+              </div>
+              <button type="button" class="copy-btn" data-copy="armory diff &amp;&amp; armory apply">Copy</button>
+            </div>
+
+            <div class="cmd-block">
+              <div class="cmd-meta">
+                <span class="cmd-caption">Bootstrap a fresh macOS machine from a clean git clone</span>
+                <pre><code>~/.agents/scripts/bootstrap.sh</code></pre>
+              </div>
+              <button type="button" class="copy-btn" data-copy="~/.agents/scripts/bootstrap.sh">Copy</button>
+            </div>
+
+            <div class="cmd-block">
+              <div class="cmd-meta">
+                <span class="cmd-caption">Attach a repo-scoped skill and MCP bundle (e.g. gamedev) to the current git repo</span>
+                <pre><code>armory bundle gamedev</code></pre>
+              </div>
+              <button type="button" class="copy-btn" data-copy="armory bundle gamedev">Copy</button>
+            </div>
+
+            <div class="cmd-block">
+              <div class="cmd-meta">
+                <span class="cmd-caption">Update upstream CLI-locked skills, bundles, Homebrew, and global npm packages (commits nothing)</span>
+                <pre><code>armory update</code></pre>
+              </div>
+              <button type="button" class="copy-btn" data-copy="armory update">Copy</button>
+            </div>
+          </div>
+
+          <h3>Adding a skill or harness</h3>
+          <p class="prose">
+            <strong>New skill:</strong> create <code>skills/&lt;name&gt;/SKILL.md</code> with YAML frontmatter (<code>name</code> matching the folder and a crisp <code>description</code>). Set <code>disable-model-invocation: true</code> unless the agent genuinely needs to fire it from natural prose. Never write <code>/&lt;slash-only-skill&gt;</code> inside another skill's <code>SKILL.md</code> or <code>AGENTS.md</code> — read it via path instead (<code>scripts/test_skill_dependencies.py</code> enforces this). Run <code>armory test</code> and <code>armory apply</code>.
+          </p>
+          <p class="prose">
+            <strong>New harness:</strong> add a <code>[name]</code> block to <code>harnesses.toml</code> with <code>home</code>, <code>skills_dir</code>, <code>skills = "*"</code>, and <code>enabled = true</code>. The relative symlink prefix is computed from directory depth automatically.
+          </p>
+
+          <div class="callout-note">
+            <strong>Secrets and disposable config:</strong> secrets never enter git — they live in <code>~/.config/agents/secrets.env</code> (mode <code>600</code>), sourced by <code>~/.zshenv</code> and exported to GUI apps via LaunchAgent. <code>~/.claude/settings.json</code> is copied rather than symlinked because Claude Code writes to it, and <code>~/.codex/config.toml</code> is seeded once.
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const SCENARIOS = {
+      bug: {
+        trigger: "Automatic via AGENTS.md pointer to commander",
+        route: "playbooks/bug-fix.md",
+        prompt: '"Fix the session timeout bug when switching tabs"',
+        whatHappens: "Reproduces the bug on the real surface first, binary-searches hypotheses with runtime evidence (reverting disproven ideas), applies the smallest root-cause fix, proves the same repro now passes, and lands via ship.md.",
+        landing: "Commits + pushes to main (or PR on protected repos) with failing-to-passing output verbatim.",
+        jumpHref: "#playbooks",
+        jumpPlaybook: "bug-fix"
+      },
+      feature: {
+        trigger: "Automatic via AGENTS.md pointer to commander",
+        route: "playbooks/feature.md",
+        prompt: '"Add keyboard navigation to the command palette"',
+        whatHappens: "Picks landing mode first, models the data shape (running architect or arena if crossing boundaries), builds in one owner (or parallel worktrees on disjoint seams), verifies live, runs risk-gated review-loop, and lands.",
+        landing: "Runs no-comments if comments were added, stages by path, commits, and pushes via ship.md.",
+        jumpHref: "#playbooks",
+        jumpPlaybook: "feature"
+      },
+      refactor: {
+        trigger: "Automatic via AGENTS.md pointer to commander",
+        route: "playbooks/refactoring.md",
+        prompt: '"Simplify the parser module without changing output"',
+        whatHappens: "Pins current behavior first (characterization test or UI baseline screenshots + image diff), subtracts dead code, migrates all callers and deletes legacy APIs in one wave, and reverts if reader load did not actually drop.",
+        landing: "Splits any newly discovered bugs into beads rather than mixing behavior changes into the refactor.",
+        jumpHref: "#playbooks",
+        jumpPlaybook: "refactoring"
+      },
+      perf: {
+        trigger: "Automatic via AGENTS.md pointer to commander",
+        route: "playbooks/perf.md + benchmark-checklist",
+        prompt: '"Exporting 60k rows takes 8s; get it under 2s"',
+        whatHappens: "Establishes a vetted baseline (limiter, tuning, spread, error/work counts), tries the 7 performance mantras cheapest-first, and if one fix is not enough, freezes a sensitive median-of-N harness and runs a keep/revert hillclimb logged via show-me-your-work.",
+        landing: "Reports baseline-to-final numbers, sample count, range, and measured limiter.",
+        jumpHref: "#playbooks",
+        jumpPlaybook: "perf"
+      },
+      design: {
+        trigger: "Slash commands /architect, /arena, /grilling, or playbooks/prototype.md",
+        route: "prototype.md · architect · arena · grilling",
+        prompt: '"/grilling on our sync architecture" or "/arena build two designs for the queue"',
+        whatHappens: "Use grilling to stress-test your own thinking in rounds, prototype.md to build a throwaway outside-repo probe or switcher, architect to sketch two shapes, or arena to run parallel models on the same brief and graft the best pieces.",
+        landing: "Produces a decision or synthesized design before production code starts.",
+        jumpHref: "#skills",
+        jumpPlaybook: "prototype"
+      },
+      unattended: {
+        trigger: "Natural phrases 'full send' or 'full stop' (model-invocable)",
+        route: "full-send or full-stop wrapping playbooks/ship.md",
+        prompt: '"Fix the sidebar scroll bug, full send" or "Refactor auth middleware, full stop"',
+        whatHappens: "Authorizes autonomous execution, live proof methods, and review-loop while you step away. full-send lands on main or watches/merges the PR; full-stop parks verified work on an unpushed review/<slug> branch (trunk) or open PR with auto-merge off.",
+        landing: "Pauses via the harness question tool only if genuinely blocked or an action is irreversible.",
+        jumpHref: "#skills",
+        jumpPlaybook: "ship"
+      },
+      audit: {
+        trigger: "Natural phrases 'review loop' / 'council', or slash commands /interrogate, /blast-radius, /no-comments",
+        route: "review-loop · council · interrogate · blast-radius · no-comments",
+        prompt: '"Run a review loop on this diff", "council on this plan", or "/interrogate"',
+        whatHappens: "review-loop runs a 3-round cross-family static review with anti-scope-creep discipline; council gathers up to 3 providers scored /10; interrogate keeps only defects proven by running code; blast-radius proves the single key safety fact live.",
+        landing: "Read-only findings or minimal verified fixes; no unrequested pushes.",
+        jumpHref: "#skills",
+        jumpPlaybook: null
+      },
+      pause: {
+        trigger: "Natural phrase 'handoff' / 'wrap up' (model-invocable), plus commander resume rule",
+        route: "handoff + commander resume rule",
+        prompt: '"Prepare a handoff" (prompt) or "/handoff file" (writes HANDOFF.md)',
+        whatHappens: "Quiesces active delegates, puts any unfinished dirty work on an unpushed wip/<bead-id> branch (never main), updates bead notes, and outputs a tight next-session prompt. On pickup, commander verifies git log/artifacts without relitigating settled decisions.",
+        landing: "Clean pause with exact branch, HEAD SHA, bead ID, and first resume action.",
+        jumpHref: "#skills",
+        jumpPlaybook: null
+      }
+    };
+
+    const PLAYBOOKS = [
+      {
+        id: "investigation",
+        name: "investigation.md",
+        short: "Read-only trace, git rationale, and forensics",
+        when: "Architecture walkthroughs, 'how does X work', 'why was Y chosen', decision tradeoffs, or diagnosing a trace/profile/heap dump.",
+        steps: [
+          "Trace subsystem mechanics via skills/how/SKILL.md or commit/PR rationale via skills/why/SKILL.md.",
+          "For captured traces, profiles, or live symptoms: reduce large artifacts in a subagent, prove the mechanism, and map hot frames back to file:line.",
+          "Open every cited file, mark inferences explicitly, and push back if the user's premise is wrong.",
+          "Deliver a clear cited walkthrough or tradeoffs table. Never edit code; re-route to bug-fix or feature if edits follow."
+        ],
+        tools: "how, why, guard-the-context-window.md",
+        exit: "Read-only report (no edits, no architect, no landing)."
+      },
+      {
+        id: "bug-fix",
+        name: "bug-fix.md",
+        short: "Scientific repro, root cause, and failing-to-passing proof",
+        when: "Broken behavior, regressions, crashes, or incorrect output.",
+        steps: [
+          "Detect landing policy (ship.md §1) before the first edit.",
+          "Reproduce on the real surface yourself; tighten conditions or add temporary instrumentation until it fires.",
+          "Binary-search hypotheses using runtime evidence (checking why for regressions); revert every refuted hypothesis.",
+          "Apply the smallest root-cause fix (using architect only if crossing a module boundary) and add a focused regression test when cheap.",
+          "Re-run the exact reproduction on the same surface and confirm it passes.",
+          "Land via playbooks/ship.md."
+        ],
+        tools: "fix-root-causes.md, why, architect (if boundary-crossing), ship.md",
+        exit: "Broken behavior, root cause (file:line), fix, and verbatim failing-to-passing output."
+      },
+      {
+        id: "feature",
+        name: "feature.md",
+        short: "Domain shape first, single-owner default, risk-gated review",
+        when: "Adding new user-facing or internal behavior.",
+        steps: [
+          "Detect landing policy before the first edit.",
+          "Trace the affected subsystem and model the domain structure (state machine, typed model, registry) before writing logic.",
+          "Run architect if crossing module/API boundaries, escalating to arena only when multiple valid shapes compete.",
+          "Default to a single owner for coupled work; use parallel worktrees only across disjoint seams (parent integrates and lands once).",
+          "Build in verifiable units under the 5-case comment allowlist and prove on the real surface (screenshots for UI).",
+          "Run review-loop, council, or interrogate only when diff size or risk earns it; then land via ship.md."
+        ],
+        tools: "model-the-domain.md, prove-it-works.md, architect/arena, review-loop/council/interrogate, ship.md",
+        exit: "What changed, key design decisions, verification command + result, and landing target."
+      },
+      {
+        id: "refactoring",
+        name: "refactoring.md",
+        short: "Pin contract first, subtract dead weight, enforce reader-load drop",
+        when: "Changing code structure while keeping observable behavior identical (including UI migrations).",
+        steps: [
+          "Detect landing policy before the first edit. Split any discovered bugs/features out (bd create in beads repos).",
+          "Pin current behavior before touching structure (characterization test or equivalence script; for UI, baseline screenshots + image diff with untouched baseline).",
+          "Name the target shape (architect if crossing boundaries) and subtract dead code/wrappers before adding.",
+          "Move in small green steps; migrate all callers and delete legacy APIs in one wave, spot-checking string/doc renames.",
+          "Prove equivalence on the real artifact and verify reader load actually dropped — revert if not simpler.",
+          "Land via playbooks/ship.md."
+        ],
+        tools: "subtract-before-you-add.md, minimize-reader-load.md, architect, ship.md",
+        exit: "Structure changed, behavior pin + equivalence proof, reader-load delta, and split-out beads."
+      },
+      {
+        id: "prototype",
+        name: "prototype.md",
+        short: "Throwaway outside-repo probe or switcher to settle forks cheaply",
+        when: "Settling an open UX, layout, timing, or feasibility question by observation instead of speculation.",
+        steps: [
+          "State the exact decision the prototype exists to settle (no open decision routes to feature.md).",
+          "Work strictly outside the git tree (/tmp/<repo>-<slug>/) so throwaway files never land on main.",
+          "Build one decisive probe for feasibility/timing, or 2-3 labeled variants behind a switcher for competing design choices.",
+          "Observe on the real surface (screenshots or timings); observation is the test here.",
+          "Present variants, tradeoffs, recommendation, and scratch path, stating plainly that the code is throwaway."
+        ],
+        tools: "exhaust-the-design-space.md",
+        exit: "Chosen design direction handed to feature.md for the real build."
+      },
+      {
+        id: "multi-phase-plan",
+        name: "multi-phase-plan.md",
+        short: "Deliverable-driven unit graph: epic + beads in .beads/ repos",
+        when: "Planning multi-step changes or executing a pre-approved multi-phase plan.",
+        steps: [
+          "Route by requested deliverable: plan-only stops at the plan even for a small change; an already-approved plan executes without extra checkpoints.",
+          "Settle empirical or UX unknowns via prototype.md first; ask only about product/preference calls.",
+          "Break work into small verifiable units ordered riskiest-unknown and scaffolding first, each with executable live-verification boxes.",
+          "In .beads/ repos, write an epic + child beads with bd dep add and verification boxes in --acceptance (no markdown task files); elsewhere write a plan file.",
+          "Stop for explicit go when plan-only was requested."
+        ],
+        tools: "sequence-verifiable-units.md, prototype.md",
+        exit: "Epic ID or plan path, landing order, review-gated units, and remaining unknowns."
+      },
+      {
+        id: "perf",
+        name: "perf.md",
+        short: "Shared baseline + 7 mantras spine escalating to frozen-harness hillclimb",
+        when: "Investigating slowness, fixing a performance regression, or iteratively optimizing a metric.",
+        steps: [
+          "Detect landing policy and reproduce the complaint on a realistic workload (fix the repro first if none exists).",
+          "Vet the baseline using explain-the-number.md and benchmark-checklist (median, spread, real limiter, green regression gate).",
+          "Try the 7 performance mantras in cheapest-first order: (1) don't do it, (2) don't do it again, (3) do it less, (4) do it later, (5) do it when they're not looking, (6) do it concurrently, (7) do it cheaper.",
+          "If one fix hits the target, re-measure and land via ship.md.",
+          "Otherwise prove harness sensitivity, freeze a median-of-N harness printing error + work counts, log iterations in an out-of-tree show-me-your-work TSV, and run the keep/revert loop until target or budget."
+        ],
+        tools: "explain-the-number.md, benchmark-checklist, show-me-your-work, figure-it-out.md, ship.md",
+        exit: "Metric + target, baseline-to-final delta (with runs, range, limiter), kept vs reverted count, and log path."
+      },
+      {
+        id: "ship",
+        name: "ship.md",
+        short: "Sole landing procedure for trunk-first and PR repositories",
+        when: "End of every build playbook, and wrapped by full-send / full-stop.",
+        steps: [
+          "Detect repo mode (repo AGENTS.md override, else unprotected solo repo = trunk, protected/team repo = PR) and target state (land vs hold).",
+          "On solo trunk + hold (full-stop), branch onto local unpushed review/<slug> before the first commit and keep the standalone bead (or enclosing epic, closing children at commit so bd ready advances) in_progress; PR-repo epics share one branch/PR unless separate PRs are requested.",
+          "Confirm recorded real-surface proof and green checks cover the current diff (carry forward if diff did not move).",
+          "Stage explicitly by path (never git add .), then inspect the full landing diff against base (git diff --cached <base>) for added comments; run no-comments once if any were added, otherwise log n/a.",
+          "Write a Conventional Commit (with bead ID), push trunk (or run PR create/watch/rebase/merge flow), and close the standalone bead or epic (+ bd dolt push) once landed."
+        ],
+        tools: "no-comments, full-send, full-stop",
+        exit: "Branch/commit/PR link, proof summary, comment/review status, and open follow-ups."
+      },
+      {
+        id: "figure-it-out",
+        name: "figure-it-out.md",
+        short: "Escape hatch for large migrations and uncategorized multi-part work",
+        when: "Ambitious migrations, multi-part unknown shapes, or work no narrower playbook fits.",
+        steps: [
+          "Phase A (Frame): state a falsifiable exit predicate, quantified scope/blockers, and rigor level (one checkpoint before multi-hour runs without an approved plan).",
+          "Phase B (Design): use multi-phase-plan's format (epic + child beads in .beads/ repos); build verification harness + baseline before code; use architect/arena only for one-way doors.",
+          "Phase C (Loop): run one verifiable unit at a time (hypothesis -> smallest change -> VERIFIED / NOT VERIFIED / INCONCLUSIVE -> keep or revert).",
+          "Phase D (Trail): log decisions, pivots, and reverts in an out-of-tree show-me-your-work TSV.",
+          "Phase E (Verify & Land): verify the whole against the Phase A predicate, encode repeat failures structurally, run the cross-model trail audit, and land via ship.md."
+        ],
+        tools: "prove-it-works.md, encode-lessons-in-structure.md, multi-phase-plan.md, show-me-your-work, ship.md",
+        exit: "Workflow designed, rigor level, predicate status, trail path with Attention section, and open items."
+      }
+    ];
+
+    const SKILLS = [
+      // Router & Shipping
+      {
+        name: "commander",
+        mode: "slash",
+        category: "Router & Shipping",
+        desc: "Interactive engineering router: matches non-trivial tasks to one of 9 playbooks, enforces beads-safe tracking, strict 5-case comment allowlist, worker.md inheritance, and dual transport.",
+        usage: "Fired automatically via the 1-line pointer in AGENTS.md on non-trivial engineering tasks, or explicitly via /commander."
+      },
+      {
+        name: "full-send",
+        mode: "auto",
+        category: "Router & Shipping",
+        desc: "Walk-away autopilot wrapper around ship.md. Authorizes live testing, runs review-loop on non-trivial diffs, watches CI/bots on PR repos, and lands (pushes main or merges PR).",
+        usage: 'Say "full send" in any prompt when stepping away and you want the task finished and landed.'
+      },
+      {
+        name: "full-stop",
+        mode: "auto",
+        category: "Router & Shipping",
+        desc: "Same autonomous proof and review gauntlet as full-send, with a hard brake before main or merge. Parks verified work on an unpushed review/<slug> branch (trunk) or open PR with auto-merge off.",
+        usage: 'Say "full stop" in any prompt when you want autonomous execution stopped ready for your eyes.'
+      },
+      {
+        name: "handoff",
+        mode: "auto",
+        category: "Router & Shipping",
+        desc: "Safe pause and session handoff. Cancels owned delegates, keeps dirty WIP off main (unpushed wip/<bead-id>), updates bead notes, and emits a copy-pasteable kickoff prompt (or HANDOFF.md in file mode).",
+        usage: 'Say "prepare a handoff" / "wrap up" for prompt mode, or "/handoff file" to write HANDOFF.md.'
+      },
+
+      // Review & QA
+      {
+        name: "review-loop",
+        mode: "auto",
+        category: "Review & QA",
+        desc: "Bounded cross-family static code review loop (3 rounds default, 5 for security/concurrency). Tracks S1 [blocker|should|nit] ledger, fights scope creep, and falls back to same-family fresh context if only one provider is reachable.",
+        usage: 'Say "review loop" or "sol loop", or triggered automatically by feature.md / full-send on risky diffs.'
+      },
+      {
+        name: "council",
+        mode: "auto",
+        category: "Review & QA",
+        desc: "Parallel review or design feedback pass across up to 3 distinct model providers at high effort, scored out of 10. Reports missing seats cleanly rather than silently substituting.",
+        usage: 'Say "council" (optionally naming specific models) for a multi-provider review or critique.'
+      },
+      {
+        name: "interrogate",
+        mode: "slash",
+        category: "Review & QA",
+        desc: "Executable adversarial QA. Spawns 2-3 adversaries in isolated worktrees to break a change; only findings proven by re-running a failing command or repro survive.",
+        usage: "Invoke with /interrogate on high-risk diffs or contested designs."
+      },
+      {
+        name: "blast-radius",
+        mode: "slash",
+        category: "Review & QA",
+        desc: "Looks past grep callers (dependency internals, wire formats, lifecycle timing, downstream consumers) to identify the single fact a risky change is safe because of and prove it by running real code.",
+        usage: "Invoke with /blast-radius before landing a subtle or wide-impact change."
+      },
+
+      // Understand & Design
+      {
+        name: "how",
+        mode: "slash",
+        category: "Understand & Design",
+        desc: "Read-only architectural walkthrough explaining subsystem mental model, runtime flow, ownership boundaries, and gotchas with verified file:line citations.",
+        usage: "Invoke with /how (or loaded by investigation.md) for 'how does X work?' questions."
+      },
+      {
+        name: "why",
+        mode: "slash",
+        category: "Understand & Design",
+        desc: "Answers design rationale and regression history from git commits, PR discussions, and beads history instead of guessing from current source.",
+        usage: "Invoke with /why (or loaded by investigation.md / bug-fix.md) for 'why is it written this way?' questions."
+      },
+      {
+        name: "architect",
+        mode: "slash",
+        category: "Understand & Design",
+        desc: "Traces every touched caller and sketches two competing type/boundary shapes before writing boundary-crossing code, picking the shape with cleanest state ownership.",
+        usage: "Invoke with /architect (or loaded by feature.md / refactoring.md); escalates to arena if genuinely contested."
+      },
+      {
+        name: "arena",
+        mode: "slash",
+        category: "Understand & Design",
+        desc: "Spawns N parallel models on the exact same brief in isolated worktrees, runs a cross-family judge on a held-back rubric, picks a base, and grafts the best pieces by hand. Supports blinded comparison mode.",
+        usage: "Invoke with /arena when one first attempt could lock in the wrong architecture or implementation shape."
+      },
+      {
+        name: "swarm",
+        mode: "slash",
+        category: "Understand & Design",
+        desc: "Fans out N parallel workers across disjoint slices (audits, feature-map checks, file sweeps) or a declared race, draining results into one PASS / ISSUES / BLOCKED table.",
+        usage: "Invoke with /swarm when work partitions cleanly into independent slices."
+      },
+      {
+        name: "grilling",
+        mode: "auto",
+        category: "Understand & Design",
+        desc: "Stress-tests a plan, idea, or architecture by mapping decisions as a tree and interviewing you in crisp rounds with numbered questions and concrete recommendations.",
+        usage: 'Say "grill me on..." before locking an ambiguous product or system design.'
+      },
+      {
+        name: "frontend-design",
+        mode: "auto",
+        category: "Understand & Design",
+        desc: "Studio-grade visual design process: grounded subject vernacular, deliberate palette and typography tokens, two-pass self-critique, and active rejection of generic AI UI clichés.",
+        usage: "Fires automatically when designing or reshaping web pages, components, or reference artifacts (like this sheet)."
+      },
+
+      // Verify & Audit
+      {
+        name: "benchmark-checklist",
+        mode: "slash",
+        category: "Verify & Audit",
+        desc: "Seven-question gate for any measured performance number: limiter, tuning, physical limits, errors, alternating repeatability, end-to-end relevance, and proof the work actually ran.",
+        usage: "Invoke with /benchmark-checklist (mandatory inside playbooks/perf.md and explain-the-number.md)."
+      },
+      {
+        name: "create-verification-skill",
+        mode: "slash",
+        category: "Verify & Audit",
+        desc: "Generates, proves end-to-end, or maintains (in maintain mode) a repo-local .agents/skills/verify-<app>/ skill and feature map that launches, health-checks, drives, and cleans up the real app.",
+        usage: 'Invoke with /create-verification-skill (or pass "maintain" to audit an existing verify skill).'
+      },
+      {
+        name: "create-formal-verification-skill",
+        mode: "slash",
+        category: "Verify & Audit",
+        desc: "Generates, mutation-tests, or maintains a project-local formal verification skill (TLA+, property-based, or code verifier) for concurrency, leases, retries, state machines, and parsers.",
+        usage: 'Invoke with /create-formal-verification-skill (or pass "maintain" after code changes touch verified invariants).'
+      },
+      {
+        name: "show-me-your-work",
+        mode: "slash",
+        category: "Verify & Audit",
+        desc: "Append-only TSV decision trail (stored out-of-tree by default via scripts/log.sh) paired with a harness-agnostic end-of-run cross-model audit that prints an Attention section.",
+        usage: "Invoke with /show-me-your-work (or loaded automatically by perf.md hillclimbs and figure-it-out.md)."
+      },
+      {
+        name: "playwright-cli",
+        mode: "auto",
+        category: "Verify & Audit",
+        desc: "Automates browser interactions, snapshots, form flows, screenshots, and Playwright test runs from the CLI.",
+        usage: "Fires when automating web pages via CLI (outside T3 Code's built-in preview browser)."
+      },
+
+      // Hygiene & Writing
+      {
+        name: "no-comments",
+        mode: "slash",
+        category: "Hygiene & Writing",
+        desc: "Fresh-eyes Comment Reaper pass (comment-reaper.md) gated on diffs that add comments. Deletes narration/alibi comments, flags workaround code MUST KILL for reshaping, and stays non-blocking during unattended runs.",
+        usage: "Invoke with /no-comments (or run automatically by ship.md when a diff adds comment lines)."
+      },
+      {
+        name: "correct",
+        mode: "slash",
+        category: "Hygiene & Writing",
+        desc: "Mines git commits, reverts, and review history for repeat agent mistakes and makes each class impossible at the highest lever that holds: architecture -> types -> lint/CI -> behavior tests -> docs last.",
+        usage: "Invoke with /correct whenever you notice agents making the same repo mistake twice."
+      },
+      {
+        name: "sharpen",
+        mode: "slash",
+        category: "Hygiene & Writing",
+        desc: "One-shot prompt deepener before a big task: identifies what a top specialist would check, the rawest primary material, specific tools, and external proof, then rewrites your prompt.",
+        usage: "Invoke with /sharpen followed by a rough task prompt before kicking off an expensive run."
+      },
+      {
+        name: "writing-for-agents",
+        mode: "auto",
+        category: "Hygiene & Writing",
+        desc: "Authoring guide for skills, AGENTS.md, and agent-facing docs: context pointers, progressive disclosure, leading words, completion criteria, and pruning no-ops (with SKILL-MECHANICS.md).",
+        usage: "Fires automatically when creating or editing skills, playbooks, or AGENTS.md."
+      },
+      {
+        name: "ste",
+        mode: "slash",
+        category: "Hygiene & Writing",
+        desc: "Rewrites technical prose into ASD-STE100 Simplified Technical English for maximum unambiguity without adding new claims or running tools. Supports /ste exec for an executive summary.",
+        usage: "Invoke explicitly with /ste (or /ste exec) on the previous reply or named text."
+      },
+
+      // Workspace & Research
+      {
+        name: "research",
+        mode: "auto",
+        category: "Workspace & Research",
+        desc: "Investigates technical questions against high-trust primary sources (official docs, specs, source repos) and captures cited findings as a markdown document in the repo.",
+        usage: 'Ask to "research X" when you want grounded primary-source docs gathered into a file.'
+      },
+      {
+        name: "herdr",
+        mode: "auto",
+        category: "Workspace & Research",
+        desc: "Controls Herdr (terminal multiplexer for coding agents) to inspect or manage panes, tabs, workspaces, and commands when HERDR_ENV=1.",
+        usage: 'Fires only when you explicitly mention Herdr (never used unsolicited for cross-model skill fan-out).'
+      },
+      {
+        name: "teach",
+        mode: "slash",
+        category: "Workspace & Research",
+        desc: "Multi-session interactive learning workspace tracking MISSION.md, learning records, self-contained HTML lessons, and printable reference sheets.",
+        usage: "Invoke with /teach <topic> inside a dedicated learning workspace directory."
+      }
+    ];
+
+    const PRINCIPLES = [
+      {
+        group: "Core",
+        items: [
+          ["Laziness Protocol", "laziness-protocol.md", "Refactoring, sizing a diff, or tempted to add abstractions or layers. Bias to deletion and the smallest change that solves the problem."],
+          ["Foundational Thinking", "foundational-thinking.md", "Before writing logic: nail core types, data structures, scaffold-vs-feature order, and what concurrent actors share."],
+          ["Redesign from First Principles", "redesign-from-first-principles.md", "Integrating a new requirement into an existing design. Redesign as if it had been foundational from day one."],
+          ["Attack the Premise", "attack-the-premise.md", "Two or more fixes sharing one premise failed the same gate. Write the premise down and test it directly before writing another fix."],
+          ["Subtract Before You Add", "subtract-before-you-add.md", "Sequencing an addition, refactor, or rewrite. Remove dead weight first, then build on the simpler base."],
+          ["Minimize Reader Load", "minimize-reader-load.md", "Reviewing or shaping hard-to-trace code. Count layers and hidden state, collapse one-caller wrappers, shrink mutable scope."],
+          ["Outcome-Oriented Execution", "outcome-oriented-execution.md", "Planned rewrites and migrations. Converge on the target architecture instead of preserving throwaway compatibility states."],
+          ["Experience First", "experience-first.md", "Product, UX, or feature-scope tradeoffs. Choose user delight over implementation convenience."],
+          ["Exhaust the Design Space", "exhaust-the-design-space.md", "Novel interaction or architectural decision with no precedent. Build 2-3 competing prototypes and compare before committing."],
+          ["Build the Lever", "build-the-lever.md", "Any non-trivial repetitive or verification work. Build the script, codemod, or harness that does or proves it rather than doing it by hand."]
+        ]
+      },
+      {
+        group: "Architecture",
+        items: [
+          ["Model the Domain", "model-the-domain.md", "Stateful or branch-heavy logic. Encode the domain in a state machine, typed model, registry, or reducer instead of scattered conditionals."],
+          ["Boundary Discipline", "boundary-discipline.md", "Validation, error handling, or adapters. Guard at system boundaries, trust internal types, keep business logic pure."],
+          ["Type System Discipline", "type-system-discipline.md", "Designing types or signatures. Make illegal states unrepresentable, brand semantic primitives, parse external data at boundaries."],
+          ["Make Operations Idempotent", "make-operations-idempotent.md", "Commands, lifecycle steps, or loops running amid crashes and retries. Converge to the same end state."],
+          ["Migrate Callers Then Delete Legacy APIs", "migrate-callers-then-delete-legacy-apis.md", "Introducing a new internal API while old callers exist. Migrate every caller and delete the old API in one wave."],
+          ["Separate Before Serializing Shared State", "separate-before-serializing-shared-state.md", "Concurrent actors writing the same file, branch, key, or object. Eliminate the sharing (separate worktrees/paths) first."]
+        ]
+      },
+      {
+        group: "Verification",
+        items: [
+          ["Prove It Works", "prove-it-works.md", "Before declaring any task done. Verify against the real running artifact, never a proxy or 'it compiles'."],
+          ["Fix Root Causes", "fix-root-causes.md", "Debugging. Trace every symptom back to the first place the system went wrong; a guard is a fix only when the state is legitimate."],
+          ["Sequence Verifiable Units", "sequence-verifiable-units.md", "Multi-step work and commit ordering. Break work into small units that each end in a check before starting the next."],
+          ["Test Behavior, Not Implementation", "test-behavior-not-implementation.md", "Writing or keeping tests. Assert observable user behavior; prefer E2E journeys for user flows and fast unit tests for branchy logic; avoid mock-heavy or layout-pinning assertions."],
+          ["Explain the Number", "explain-the-number.md", "Before trusting or reporting a perf or eval number. Name the measured limiter, keep run count + spread, and vet with benchmark-checklist."]
+        ]
+      },
+      {
+        group: "Delegation",
+        items: [
+          ["Guard the Context Window", "guard-the-context-window.md", "Large outputs, traces, long files, or broad exploration. Route bulk work to subagents; keep reduced summaries in the main thread."],
+          ["Never Block on the Human", "never-block-on-the-human.md", "Tempted to ask 'should I do X?' on reversible work. Proceed, present the result, and let the human course-correct."]
+        ]
+      },
+      {
+        group: "Meta",
+        items: [
+          ["Encode Lessons in Structure", "encode-lessons-in-structure.md", "Catching yourself writing the same instruction twice. Encode it as a lint, type, runtime check, or test instead of more prose."]
+        ]
+      },
+      {
+        group: "Language notes",
+        items: [
+          ["TypeScript Best Practices", "typescript-best-practices.md", "Reading or editing .ts or .tsx files. Discriminated unions, as const satisfies data tables, selective branding, boundary parsing, and adapter-scoped narrowing."]
+        ]
+      }
+    ];
+
+    /* 1. Theme toggle */
+    const root = document.documentElement;
+    const themeBtn = document.getElementById("themeToggle");
+    let savedTheme = null;
+    try {
+      savedTheme = localStorage.getItem("armory-ref-theme");
+    } catch (_) {}
+
+    function applyTheme(mode) {
+      root.setAttribute("data-theme", mode);
+      themeBtn.textContent = mode === "dark" ? "Switch to light mode" : "Switch to dark mode";
+    }
+
+    applyTheme(savedTheme === "light" ? "light" : "dark");
+    themeBtn.addEventListener("click", () => {
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      try {
+        localStorage.setItem("armory-ref-theme", next);
+      } catch (_) {}
+      applyTheme(next);
+    });
+
+    /* 2. Situation Dispatch */
+    const dispatchCard = document.getElementById("dispatchCard");
+    const scenarioBtns = Array.from(document.querySelectorAll(".scenario-btn"));
+
+    function renderScenario(key) {
+      const s = SCENARIOS[key];
+      scenarioBtns.forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.scenario === key)));
+      dispatchCard.innerHTML = `
+        <div>
+          <div class="field-label">How it activates</div>
+          <div class="field-val">${s.trigger}</div>
+        </div>
+        <div>
+          <div class="field-label">Playbook or skills used</div>
+          <div class="field-val"><code>${s.route}</code></div>
+        </div>
+        <div class="dispatch-wide">
+          <div class="field-label">Example prompt</div>
+          <div class="field-val"><span class="prompt-sample">${s.prompt}</span></div>
+        </div>
+        <div class="dispatch-wide">
+          <div class="field-label">What happens</div>
+          <div class="field-val">${s.whatHappens}</div>
+        </div>
+        <div class="dispatch-wide">
+          <div class="field-label">How it finishes</div>
+          <div class="field-val">${s.landing} <a href="${s.jumpHref}" data-jump-pb="${s.jumpPlaybook || ""}">Inspect details</a></div>
+        </div>
+      `;
+      const jump = dispatchCard.querySelector("[data-jump-pb]");
+      if (jump && jump.dataset.jumpPb) {
+        jump.addEventListener("click", () => selectPlaybook(jump.dataset.jumpPb));
+      }
+    }
+
+    scenarioBtns.forEach(btn => btn.addEventListener("click", () => renderScenario(btn.dataset.scenario)));
+    renderScenario("bug");
+
+    /* 3. Playbooks master-detail + show-all */
+    const pbTabs = document.getElementById("pbTabs");
+    const pbDetail = document.getElementById("pbDetail");
+    const pbAllList = document.getElementById("pbAllList");
+    const pbWorkspace = document.getElementById("pbWorkspace");
+    const pbViewToggle = document.getElementById("pbViewToggle");
+    let activePb = PLAYBOOKS[0].id;
+
+    function playbookBodyHTML(pb) {
+      return `
+        <div class="pb-detail-head">
+          <h3 class="pb-detail-title">${pb.name}</h3>
+          <code>~/.agents/skills/commander/playbooks/${pb.name}</code>
+        </div>
+        <p class="pb-summary"><strong>When it fires:</strong> ${pb.when}</p>
+        <ol class="pb-steps">
+          ${pb.steps.map(step => `<li>${step}</li>`).join("")}
+        </ol>
+        <div class="pb-meta">
+          <div>
+            <div class="field-label">Principles &amp; tools pulled in</div>
+            <div class="field-val"><code>${pb.tools}</code></div>
+          </div>
+          <div>
+            <div class="field-label">Deliverable / exit</div>
+            <div class="field-val">${pb.exit}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPlaybookTabs() {
+      pbTabs.innerHTML = PLAYBOOKS.map(pb => `
+        <button type="button" class="pb-tab" role="tab" data-pb="${pb.id}" aria-selected="${pb.id === activePb}">
+          <span class="pb-tab-name">${pb.name.replace(".md", "")}</span>
+          <span class="pb-tab-tag">${pb.short}</span>
+        </button>
+      `).join("");
+
+      pbTabs.querySelectorAll(".pb-tab").forEach(btn => {
+        btn.addEventListener("click", () => selectPlaybook(btn.dataset.pb));
+      });
+    }
+
+    function selectPlaybook(id) {
+      activePb = id;
+      const pb = PLAYBOOKS.find(p => p.id === id) || PLAYBOOKS[0];
+      pbTabs.querySelectorAll(".pb-tab").forEach(btn => {
+        btn.setAttribute("aria-selected", String(btn.dataset.pb === pb.id));
+      });
+      pbDetail.innerHTML = playbookBodyHTML(pb);
+    }
+
+    renderPlaybookTabs();
+    selectPlaybook(activePb);
+
+    pbAllList.innerHTML = PLAYBOOKS.map(pb => `<article class="pb-flat-entry">${playbookBodyHTML(pb)}</article>`).join("");
+
+    pbViewToggle.addEventListener("click", () => {
+      const expanded = pbViewToggle.getAttribute("aria-pressed") === "true";
+      pbViewToggle.setAttribute("aria-pressed", String(!expanded));
+      pbViewToggle.textContent = expanded ? "Show all 9 expanded" : "Switch to compact tabs";
+      pbWorkspace.classList.toggle("is-hidden", !expanded);
+      pbAllList.classList.toggle("is-visible", !expanded);
+    });
+
+    /* 4. Skills catalog + live search & filtering */
+    const skillLedger = document.getElementById("skillLedger");
+    const skillSearch = document.getElementById("skillSearch");
+    const skillCount = document.getElementById("skillCount");
+    const skillEmpty = document.getElementById("skillEmpty");
+    const modeBtns = Array.from(document.querySelectorAll("#modeFilters .filter-btn"));
+    const catBtns = Array.from(document.querySelectorAll("#catFilters .filter-btn"));
+
+    let filterMode = "all";
+    let filterCat = "all";
+
+    skillLedger.innerHTML = SKILLS.map(sk => {
+      const modeLabel = sk.mode === "auto" ? "Automatic" : "Slash only";
+      const badgeClass = sk.mode === "auto" ? "badge-auto" : "badge-slash";
+      const searchBlob = `${sk.name} ${sk.category} ${sk.desc} ${sk.usage} ${modeLabel}`.toLowerCase();
+      return `
+        <article class="skill-row" data-mode="${sk.mode}" data-cat="${sk.category}" data-search="${searchBlob.replace(/"/g, "&quot;")}">
+          <div class="skill-ident">
+            <span class="skill-name">${sk.name}</span>
+            <div class="skill-tags">
+              <span class="badge ${badgeClass}">${modeLabel}</span>
+              <span class="badge badge-cat">${sk.category}</span>
+            </div>
+          </div>
+          <div class="skill-body">
+            <p class="skill-desc">${sk.desc}</p>
+            <p class="skill-usage"><strong>How to use:</strong> ${sk.usage}</p>
+          </div>
+        </article>
+      `;
+    }).join("");
+
+    const skillRows = Array.from(skillLedger.querySelectorAll(".skill-row"));
+
+    function applySkillFilters() {
+      const q = skillSearch.value.trim().toLowerCase();
+      let shown = 0;
+      skillRows.forEach(row => {
+        const matchMode = filterMode === "all" || row.dataset.mode === filterMode;
+        const matchCat = filterCat === "all" || row.dataset.cat === filterCat;
+        const matchQuery = !q || row.dataset.search.includes(q);
+        const visible = matchMode && matchCat && matchQuery;
+        row.hidden = !visible;
+        if (visible) shown++;
+      });
+      skillCount.textContent = `Showing ${shown} of ${SKILLS.length} skills`;
+      skillEmpty.classList.toggle("is-visible", shown === 0);
+    }
+
+    skillSearch.addEventListener("input", applySkillFilters);
+    modeBtns.forEach(btn => btn.addEventListener("click", () => {
+      filterMode = btn.dataset.mode;
+      modeBtns.forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+      applySkillFilters();
+    }));
+    catBtns.forEach(btn => btn.addEventListener("click", () => {
+      filterCat = btn.dataset.cat;
+      catBtns.forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+      applySkillFilters();
+    }));
+
+    /* 5. Principles tables */
+    const principlesContainer = document.getElementById("principlesContainer");
+    principlesContainer.innerHTML = PRINCIPLES.map(group => `
+      <div class="principle-group">
+        <div class="principle-group-head">
+          <h3>${group.group}</h3>
+          <span class="rail-count">${group.items.length}</span>
+        </div>
+        <table class="principle-table">
+          <tbody>
+            ${group.items.map(([title, file, trigger]) => `
+              <tr>
+                <td>
+                  ${title}
+                  <span class="principle-file">${file}</span>
+                </td>
+                <td>${trigger}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `).join("");
+
+    /* 6. Copy command buttons */
+    document.querySelectorAll(".copy-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const text = btn.dataset.copy;
+        try {
+          await navigator.clipboard.writeText(text);
+          btn.textContent = "Copied";
+          setTimeout(() => { btn.textContent = "Copy"; }, 1400);
+        } catch {
+          btn.textContent = "Select to copy";
+          setTimeout(() => { btn.textContent = "Copy"; }, 1400);
+        }
+      });
+    });
+
+    /* 7. Scroll-spy on sticky manual rail */
+    const navLinks = Array.from(document.querySelectorAll("#railNav a"));
+    const sections = navLinks.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+
+    if ("IntersectionObserver" in window) {
+      const observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            const id = "#" + entry.target.id;
+            navLinks.forEach(a => a.classList.toggle("is-active", a.getAttribute("href") === id));
+          }
+        });
+      }, { rootMargin: "-15% 0px -70% 0px" });
+      sections.forEach(sec => observer.observe(sec));
+    }
+  </script>
+</body>
+</html>

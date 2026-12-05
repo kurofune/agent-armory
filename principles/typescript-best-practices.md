@@ -1,0 +1,13 @@
+# TypeScript Best Practices
+
+Apply `~/.agents/principles/type-system-discipline.md` and `~/.agents/principles/boundary-discipline.md` first. Let the repo's `tsconfig` and typed ESLint enforce mechanical rules; use these for design choices a linter cannot check.
+
+- **Discriminated unions over optional-field bags.** Model states and variants with an explicit tag (using the domain's tag field name) so impossible combinations cannot be constructed.
+- **Derive static IDs from data tables.** Validate registries, manifests, and config tables with `as const satisfies` and derive ID types via `keyof typeof` so typos fail at compile time with zero runtime cost.
+- **Brand selectively.** Reserve branded types (`& { readonly __brand: "X" }`) for runtime-arriving IDs that could be confused (e.g. save ID vs. user ID). Establish the brand through registry lookup or trusted construction, not a loose regex or hidden assertion. Never brand math quantities (angles, coordinates, durations) — arithmetic drops the brand.
+- **Simplest total type.** Keep `T[]` while operations stay total; use `T | undefined` when absence is expected. Reach for `readonly [T, ...T[]]` only when guaranteeing `[0]` removes `!` or a cast (arbitrary indexing is still unchecked under `noUncheckedIndexedAccess`). Validate numeric invariants (finite, non-negative) at boundaries rather than trusting plain `number`.
+- **Parse boundaries, version persisted JSON.** External input is `unknown`, never `any`. Reuse the repo's schema library (`z.infer` or equivalent) before hand-writing property-by-property guards. Persisted JSON (saves, caches, local storage) is versioned and parsed in a `try/catch`.
+- **Derive shared shapes, decouple public contracts.** Use `Pick`/`Omit`/`ReturnType`/`typeof` when two shapes share an owner; write an explicit contract interface at module boundaries that must survive implementation changes.
+- **Narrow before casting; isolate library adapters.** Prefer control-flow narrowing and `instanceof` over `as`. Where loosely typed external APIs (DOM, WebGL/Three.js `userData`, `getObjectByName`) require a cast, isolate it inside a named adapter rather than scattering `as` across application logic. Never silence out-of-bounds typed-array reads with `?? 0`.
+- **Exhaustiveness.** Rely on type-aware `switch-exhaustiveness-check` when configured; in repos without it, place `const _exhaustive: never = x;` in the `default` arm.
+- **Readable call sites without hurting hot paths.** Use named option objects when callers could plausibly transpose arguments; keep positional parameters, packed arrays, and reusable output objects in math and render hot paths.

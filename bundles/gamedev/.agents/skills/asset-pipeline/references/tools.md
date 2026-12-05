@@ -1,0 +1,15 @@
+# Shared asset-pipeline tools
+
+The scripts in `scripts/`, by the stage that uses them. Every script carries PEP 723 dependencies for `uv run` and a `--test` self-test suite. Run a script with `--help` for its options.
+
+| Stage | Script | Purpose & invocation |
+|---|---|---|
+| 1 | `measure_plate.py` | Image value/contrast/warmth/edge metrics + data-driven custom rules checked against `targets.json`: `uv run .agents/skills/asset-pipeline/scripts/measure_plate.py --check <targets.json> <profile> <img.png>` |
+| 3 | `mesh_prep.py` | Headless Blender Tripo→GLB prep (`prep-character`, `prep-prop`, `decimate-bake`, `bake-reduce`, `bake-detail`, `batch <manifest.json>`): `bake-reduce` ships the smallest budget whose low mesh (+ baked normal RNM'd with the generator's, or the generator's alone) renders like the sculpt under the same lights (boards with a diff row); `bake-detail` aligns a high sculpt to a rigged body (bbox, quarter turns, ICP) and bakes normal + cavity with bone masks and healed island borders; 0.01 mm UV-seam weld; full mesh and source-resolution textures by default (`--tris`/`--tex-max-dim` reduce only on request, through the reduction guard: surface-distance p95/p99 vs source + before/after board, raises on detail loss); Mixamo retarget with direction+palm-twist rest alignment and arm/elbow clearance push. |
+| 3 | `part_fit.py` | Fit a generated wearable onto a canonical archetype body from its own on-body concept (base render + that part only): silhouette-IoU search over scale/offset/quarter-turn through the concept's ortho cameras (window centred on the painted part; `--align-bone` for limb cuffs, `--fit-line` for braids/tails, `--radial-scale` for garments), body push-out, rigid/skinned bind, ring/line spring chains, GLB without embedded images + fit board with a concept-overlay row. |
+| 4 | `bake_body_data.py` | Per-archetype body data maps in UV space (AO, concavity, rest height, rest-position noise) that drive runtime skin layers (grime, dirt, blood, sheen) over a clean albedo. |
+| 4 | `print_albedo.py` | Project registered ortho views into a mesh's UV space (camera fit by silhouette IoU, most head-on view per texel, depth-tested). `--clean-views` + `--layer-out` turn marks painted on base renders (scars, cuts, blood, grime, sigils) into an RGBA runtime overlay layer. |
+| 3 / 5 | `measure_mesh_seams.py` | Watertight GLB UV-seam gate (`open_edges <= 1%`, normal p90): `uv run .agents/skills/asset-pipeline/scripts/measure_mesh_seams.py --check <glbs...>` |
+| 3 / 5 | `measure_limb_clearance.py` | Mixamo-rigged character clip check (`worst_inside_share <= 0.01`): `Blender --background --python .agents/skills/asset-pipeline/scripts/measure_limb_clearance.py -- <char.glb>` |
+| 4 / 6 | `sample_patches.py` | Patch RGB/hex/linear-Y/luma sampling (fractional or pixel boxes), plate-vs-twin light ratios (`--plate-light`), and white-reference ink recovery (`--plate-inks`). |
+| 2 / 6 | `build_board.py` | Labelled comparison grids (`grid`), studio turnaround boards (`studio --catalog ...`), and side-by-side A/B boards with concept close-up auto-crop (`ab --catalog ...`). |

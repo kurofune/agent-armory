@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""Manage ~/.agents — global agent config, skills, bundles, and harness dotfiles.
+
+    armory update              Update global skills, bundles, upstream paths, Homebrew, global npm
+    armory bundle [name]       Link a bundle's skills and MCP servers into the current git repo
+    armory apply [args...]     Run `chezmoi apply`
+    armory diff [args...]      Run `chezmoi diff`
+    armory test [args...]      Run the ~/.agents pytest suite via uv
+    armory publish [--push]    Export the paths in publish.toml to the public repo (dry run without --push)
+    armory secrets-gui <cmd>   macOS opt-in LaunchAgent for ~/.config/agents/secrets.env (enable|disable|status)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+STORE = Path(os.environ.get("AGENTS_STORE", Path.home() / ".agents"))
+BUNDLES = STORE / "bundles"
+SKILL_DIRS = (".agents/skills", ".claude/skills")
+SKILLS_CLI = "skills@1.7.0"
+
+
+# --------------------------------------------------------------------- update
+
+def update_steps() -> list[tuple[str, list[str], Path]]:
+    plan = [("global skills", ["python3", str(STORE / "scripts" / "update-skills.py")], STORE)]
+    if BUNDLES.is_dir():
+        for bundle in sorted(p for p in BUNDLES.iterdir() if (p / ".agents" / "skills").is_dir()):
+            plan.append((f"bundle {bundle.name}", ["npx", "-y", SKILLS_CLI, "update", "-p", "-y"], bundle))
+    plan += [
+        ("upstream paths", ["python3", str(STORE / "scripts" / "upstream_paths.py")], STORE),
+        ("brew update", ["brew", "update"], STORE),
+        ("brew upgrade", ["brew", "upgrade"], STORE),
+        ("npm global", ["npm", "update", "-g"], STORE),
+    ]
+    return plan
+
+
+def cmd_update(argv: list[str]) -> int:
+    if argv in (["-h"], ["--help"]):
+        print(
+            "Update every skill and CLI this setup uses.\n\n"
+            "    armory update\n\n"
+            "Runs global skills, every bundle, upstream path checks, Homebrew, and global npm.\n"
+            "A failed step does not stop the rest. Nothing is committed."
+        )
+        return 0
+    if argv:
+        print(f"armory update: unexpected arguments: {' '.join(argv)}", file=sys.stderr)
+        return 1
+    failed = []
+    for label, cmd, cwd in update_steps():
+        print(f"armory update: {label}: {' '.join(cmd)}", flush=True)
+        if subprocess.run(cmd, cwd=cwd).returncode != 0:
+            failed.append(label)
+    if failed:
+        print(f"armory update: FAILED: {', '.join(failed)}.")
+        return 1
+    print("armory update: done. Review `git -C ~/.agents status`, run `armory test`, commit.")
+    return 0
+
+
+# --------------------------------------------------------------------- bundle
+
+def _bundle_die(message: str) -> None:
+    sys.exit(f"armory bundle: {message}")
+
+
+def bundle_names() -> list[str]:
+    if not BUNDLES.is_dir():
+        return []
+    return sorted(p.name for p in BUNDLES.iterdir() if (p / ".agents" / "skills").is_dir())
+
+
+def repo_root() -> Path:
+    found = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True
+    )
+    if found.returncode != 0:
+        _bundle_die("not inside a git repo; run `git init` first")
+    return Path(found.stdout.strip())
+
+
+def link_skills(bundle: Path, repo: Path) -> list[str]:
+    source = bundle / ".agents" / "skills"
+    skills = sorted(p.name for p in source.iterdir() if (p / "SKILL.md").is_file())
+    notes = []
+    for skill_dir in SKILL_DIRS:
+        target_dir = repo / skill_dir
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for skill in skills:
+            link = target_dir / skill
+            wanted = source / skill
+            if link.is_symlink():
+                if Path(os.readlink(link)) == wanted:
+                    continue
+                link.unlink()
+            elif link.exists():
+                notes.append(f"{skill_dir}/{skill} is the repo's own skill, left alone")
+                continue
+            link.symlink_to(wanted)
+        for link in target_dir.iterdir():
+            if link.is_symlink() and not link.exists():
+                if Path(os.readlink(link)).is_relative_to(source):
+                    link.unlink()
+    notes.append(f"{len(skills)} skills linked into {', '.join(SKILL_DIRS)}")
+    return notes
+
+
+def read_json(path: Path) -> dict:
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n")
+
+
+def claude_server(server: dict) -> dict:
+    entry = {"type": "http", "url": server["url"]}
+    if "bearer_token_env_var" in server:
+        entry["headers"] = {"Authorization": f"Bearer ${{{server['bearer_token_env_var']}}}"}
+    return entry
+
+
+def codex_section(name: str, server: dict) -> str:
+    lines = [f'[mcp_servers."{name}"]']
+    lines += [f"{key} = {json.dumps(value)}" for key, value in server.items()]
+    return "\n".join(lines) + "\n"
+
+
+def add_mcp_servers(bundle: Path, repo: Path) -> list[str]:
+    manifest = bundle / "mcp.toml"
+    if not manifest.exists():
+        return []
+    servers = tomllib.loads(manifest.read_text())
+
+    mcp_json = repo / ".mcp.json"
+    data = read_json(mcp_json)
+    data.setdefault("mcpServers", {}).update(
+        {name: claude_server(server) for name, server in servers.items()}
+    )
+    write_json(mcp_json, data)
+
+    settings_path = repo / ".claude" / "settings.json"
+    settings = read_json(settings_path)
+    approved = settings.setdefault("enabledMcpjsonServers", [])
+    approved += [name for name in servers if name not in approved]
+    write_json(settings_path, settings)
+
+    codex_path = repo / ".codex" / "config.toml"
+    text = codex_path.read_text() if codex_path.exists() else ""
+    present = tomllib.loads(text).get("mcp_servers", {})
+    missing = [name for name in servers if name not in present]
+    if missing:
+        codex_path.parent.mkdir(parents=True, exist_ok=True)
+        sections = "\n".join(codex_section(name, servers[name]) for name in missing)
+        separator = "\n" if text and not text.endswith("\n\n") else ""
+        codex_path.write_text(text + separator + sections)
+
+    return [f"MCP servers {', '.join(servers)} in .mcp.json and .codex/config.toml"]
+
+
+def cmd_bundle(argv: list[str]) -> int:
+    names = bundle_names()
+    if len(argv) != 1 or argv[0] in ("-h", "--help"):
+        print(
+            "Hook a skill bundle from ~/.agents/bundles into the git repo you are in.\n\n"
+            "    armory bundle <name>\n\n"
+            f"bundles: {', '.join(names) or 'none'}"
+        )
+        return 0 if argv and argv[0] in ("-h", "--help") else 1
+    name = argv[0]
+    if name not in names:
+        _bundle_die(f"no bundle {name!r}; bundles: {', '.join(names) or 'none'}")
+    bundle = BUNDLES / name
+    repo = repo_root()
+    for note in link_skills(bundle, repo) + add_mcp_servers(bundle, repo):
+        print(f"armory bundle: {note}")
+    print(f"armory bundle: {name} hooked into {repo}; commit .agents .claude .codex .mcp.json")
+    return 0
+
+
+# ----------------------------------------------------------- apply/diff/test
+
+def cmd_chezmoi(subcommand: str, argv: list[str]) -> int:
+    return subprocess.run(["chezmoi", subcommand, *argv]).returncode
+
+
+def cmd_test(argv: list[str]) -> int:
+    cmd = ["uv", "run", "--no-project", "--with", "pytest", "python", "-m", "pytest", "scripts/", "skills/", "-q", *argv]
+    return subprocess.run(cmd, cwd=STORE).returncode
+
+
+def cmd_publish(argv: list[str]) -> int:
+    return subprocess.run([sys.executable, str(STORE / "scripts" / "publish.py"), *argv]).returncode
+
+
+def _secrets_plist_path() -> Path:
+    return Path.home() / "Library" / "LaunchAgents" / "com.agents.secrets-env.plist"
+
+
+def cmd_secrets_gui(argv: list[str]) -> int:
+    if len(argv) != 1 or argv[0] in ("-h", "--help"):
+        print(
+            "Manage the optional macOS LaunchAgent that loads ~/.config/agents/secrets.env for GUI apps.\n\n"
+            "    armory secrets-gui enable|disable|status"
+        )
+        return 0 if argv and argv[0] in ("-h", "--help") else 1
+    action = argv[0]
+    if action not in ("enable", "disable", "status"):
+        print(f"armory secrets-gui: expected enable, disable, or status; got {action!r}", file=sys.stderr)
+        return 1
+    plist = _secrets_plist_path()
+    secrets_file = Path.home() / ".config" / "agents" / "secrets.env"
+    if action == "status":
+        state = "enabled" if plist.is_file() else "disabled"
+        has_file = "present" if secrets_file.is_file() else "absent"
+        print(f"armory secrets-gui: {state} ({plist}); {secrets_file} is {has_file}")
+        return 0
+    if sys.platform != "darwin" and not os.environ.get("ARMORY_ALLOW_NON_DARWIN"):
+        print("armory secrets-gui: macOS LaunchAgents are only supported on macOS.", file=sys.stderr)
+        return 1
+    if action == "enable":
+        template = STORE / "harness" / "secrets" / "com.agents.secrets-env.plist.tmpl"
+        if not template.is_file():
+            print(f"armory secrets-gui: missing template {template}", file=sys.stderr)
+            return 1
+        plist.parent.mkdir(parents=True, exist_ok=True)
+        rendered = template.read_text().replace("{{ .chezmoi.homeDir }}", str(Path.home()))
+        plist.write_text(rendered)
+        if not os.environ.get("ARMORY_SKIP_LAUNCHCTL"):
+            uid = os.getuid()
+            subprocess.run(["launchctl", "bootout", f"gui/{uid}", str(plist)], capture_output=True)
+            loaded = subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", str(plist)], capture_output=True, text=True)
+            if loaded.returncode != 0:
+                subprocess.run(["launchctl", "load", "-w", str(plist)], capture_output=True, text=True)
+        print(f"armory secrets-gui: enabled ({plist}). GUI apps launched from the Dock will read {secrets_file}.")
+        return 0
+    if plist.exists():
+        if not os.environ.get("ARMORY_SKIP_LAUNCHCTL"):
+            uid = os.getuid()
+            subprocess.run(["launchctl", "bootout", f"gui/{uid}", str(plist)], capture_output=True)
+        plist.unlink()
+        print(f"armory secrets-gui: disabled (removed {plist}).")
+    else:
+        print("armory secrets-gui: already disabled.")
+    return 0
+
+
+# ------------------------------------------------------------------- dispatch
+
+COMMANDS = {
+    "update": cmd_update,
+    "bundle": cmd_bundle,
+    "apply": lambda argv: cmd_chezmoi("apply", argv),
+    "diff": lambda argv: cmd_chezmoi("diff", argv),
+    "test": cmd_test,
+    "publish": cmd_publish,
+    "secrets-gui": cmd_secrets_gui,
+}
+
+
+def main(argv: list[str]) -> int:
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0 if argv else 1
+    sub, rest = argv[0], argv[1:]
+    handler = COMMANDS.get(sub)
+    if handler is None:
+        print(
+            f"armory: unknown command {sub!r}; expected one of: {', '.join(COMMANDS)}",
+            file=sys.stderr,
+        )
+        return 1
+    return handler(rest)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

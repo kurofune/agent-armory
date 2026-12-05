@@ -1,0 +1,2 @@
+# One marketplace source per line, as accepted by `claude plugin marketplace add`.
+anthropics/claude-plugins-official

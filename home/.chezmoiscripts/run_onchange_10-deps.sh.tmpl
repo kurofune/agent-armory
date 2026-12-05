@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Install the tools the rest of this setup silently assumes.
+#
+# `run_onchange_`, not `run_once_`, and the hash below is what makes the
+# difference real. chezmoi keys a script on its own RENDERED content, and the
+# Brewfile is not part of that — it lives outside the source root, at the path
+# this script reads at runtime. Under `run_once_` a new formula therefore
+# reached a fresh machine and no other: every machine that had already applied
+# skipped the script forever, and nothing said so.
+#
+# Hashing the Brewfile into a comment puts it inside the rendered content, so
+# editing the Brewfile changes this script and the next apply re-runs it.
+# `include` resolves relative to the source root (home/), hence the `..`.
+# Deliberately not a plain `run_`: brew bundle on every apply is slow enough
+# that you stop running apply.
+#
+# Brewfile sha256: {{ include "../Brewfile" | sha256sum }}
+set -euo pipefail
+if [ "$(uname -s)" != "Darwin" ]; then
+  echo "deps: non-macOS host detected; install git, gh, jq, python3, uv, rg, node, and beads via your OS package manager."
+  exit 0
+fi
+BREWFILE="${HOME}/.agents/Brewfile"
+if ! command -v brew >/dev/null 2>&1; then
+  echo "deps: Homebrew missing — install it first: https://brew.sh"
+  exit 1
+fi
+HOMEBREW_NO_AUTO_UPDATE=1 brew bundle --no-upgrade --file="${BREWFILE}"

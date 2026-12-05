@@ -1,0 +1,33 @@
+# Agent harness registry.
+#
+# Adding a new agent (Gemini, Cursor, opencode, ...) means adding a block here.
+# No script changes. `home/.chezmoiscripts/run_20-link-skills.sh` reads this
+# file and reconciles each harness's skills directory against ~/.agents/skills.
+#
+# home        absolute path, ~ allowed. The harness's config root.
+# skills_dir  path to the skills directory, relative to `home`. The relative
+#             symlink prefix is COMPUTED from this — never hardcode ../../.
+# skills      "*" for every skill in the store, or an explicit list:
+#             skills = ["frontend-design", "qa-ui"]
+# enabled     false = leave this harness completely untouched.
+
+[claude]
+home       = "~/.claude"
+skills_dir = "skills"
+skills     = "*"
+enabled    = true
+
+[codex]
+home       = "~/.codex"
+skills_dir = "skills"
+skills     = "*"
+enabled    = true
+
+# Used by Antigravity (via T3 Code) and Gemini CLI.
+# The differing directory depth (~/.gemini/config/skills is one level deeper
+# than Claude/Codex) is handled by the computed relative prefix, not a special case.
+[gemini]
+home       = "~/.gemini"
+skills_dir = "config/skills"
+skills     = "*"
+enabled    = true

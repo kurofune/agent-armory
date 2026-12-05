@@ -1,0 +1,31 @@
+# Durable Codex preferences only.
+#
+# Deliberately EXCLUDED, because Codex regenerates them per machine and porting
+# them creates dangling paths:
+#   [marketplaces.*]      -> point into ~/.cache and /Applications/ChatGPT.app
+#   [plugins."*@openai-*"] -> bundled runtime plugins Codex installs itself
+#   [projects."/Users/..."] -> ~30 per-directory trust levels
+#   [hooks.state]          -> trusted_hash entries keyed by absolute path
+#   [mcp_servers.*]        -> app-bundled, paths inside ChatGPT.app
+#   [tui.model_availability_nux] -> NUX counter
+
+model = "gpt-6-astra"
+model_reasoning_effort = "high"
+
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+
+[features]
+hooks = true
+memories = false
+js_repl = false
+
+[desktop]
+ambient-suggestions-enabled = true
+conversationDetailMode = "STEPS_PROSE"
+dock-icon-preference = "codex-system"
+
+[tui]
+status_line = ["model-with-reasoning", "project-name", "git-branch", "context-used", "five-hour-limit", "weekly-limit", "context-window-size", "used-tokens", "approval-mode"]
+status_line_use_colors = true

@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Adopt beads in the current git repo the house way.
+
+    bd-adopt [--prefix X]       (also what `bd init` runs, through bin/bd)
+
+1. `bd init --skip-agents --role maintainer` (no AGENTS.md, CLAUDE.md or Cursor
+   files); skipped when `.beads/` already exists.
+2. bd profile: agent.profile team-maintainer, no-git-ops false.
+   No JSONL export in git: export.auto false, .beads/issues.jsonl untracked and
+   ignored (it drifts from Dolt; the Dolt remote is the backup).
+3. Claude: a SessionStart `bd prime --hook-json` hook in .claude/settings.json.
+4. Codex: the `bd codex-hook` hooks in .codex/hooks.json.
+5. A bead for the adoption, and one Conventional Commit carrying its ID (it
+   replaces the commit bd init makes).
+
+Existing settings and hooks are kept; a step already in place is skipped.
+Codex runs no repo hook until you trust it: run `/hooks` in Codex here.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+BD = os.environ.get("BD_REAL", "bd")
+CLAUDE_HOOK = {"matcher": "", "hooks": [{"type": "command", "command": "bd prime --hook-json"}]}
+CODEX_HOOKS = {
+    "SessionStart": {"matcher": "startup|resume|clear", "hooks": [
+        {"type": "command", "command": "bd codex-hook SessionStart", "statusMessage": "Loading Beads context"}]},
+    "UserPromptSubmit": {"hooks": [
+        {"type": "command", "command": "bd codex-hook UserPromptSubmit", "statusMessage": "Refreshing Beads context"}]},
+    "PreCompact": {"matcher": "manual|auto", "hooks": [
+        {"type": "command", "command": "bd codex-hook PreCompact", "statusMessage": "Checking Beads context"}]},
+    "PostCompact": {"matcher": "manual|auto", "hooks": [
+        {"type": "command", "command": "bd codex-hook PostCompact", "statusMessage": "Scheduling Beads context refresh"}]},
+}
+
+
+def run(*cmd: str, capture: bool = True) -> str:
+    out = subprocess.run(cmd, capture_output=capture, text=True)
+    if out.returncode != 0:
+        sys.exit(f"bd-adopt: `{' '.join(cmd)}` failed:\n{out.stderr if capture else ''}")
+    return out.stdout if capture else ""
+
+
+def head() -> str | None:
+    out = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def has_command(hooks: dict, event: str, prefix: str) -> bool:
+    return any(h.get("command", "").startswith(prefix)
+               for g in hooks.get(event, []) for h in g.get("hooks", []))
+
+
+def write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n")
+
+
+def add_claude_hook(repo: Path) -> bool:
+    path = repo / ".claude/settings.json"
+    data = json.loads(path.read_text()) if path.exists() else {}
+    hooks = data.setdefault("hooks", {})
+    if has_command(hooks, "SessionStart", "bd prime"):
+        return False
+    hooks.setdefault("SessionStart", []).append(CLAUDE_HOOK)
+    write_json(path, data)
+    return True
+
+
+def add_codex_hooks(repo: Path) -> bool:
+    path = repo / ".codex/hooks.json"
+    data = json.loads(path.read_text()) if path.exists() else {}
+    hooks = data.setdefault("hooks", {})
+    added = False
+    for event, group in CODEX_HOOKS.items():
+        if not has_command(hooks, event, "bd "):
+            hooks.setdefault(event, []).append(group)
+            added = True
+    if added:
+        write_json(path, data)
+    return added
+
+
+def drop_jsonl_export(repo: Path) -> bool:
+    changed = False
+    if run(BD, "config", "get", "export.auto").strip() != "false":
+        run(BD, "config", "set", "export.auto", "false")
+        changed = True
+    ignore = repo / ".beads/.gitignore"
+    lines = ignore.read_text().splitlines() if ignore.exists() else []
+    missing = [p for p in ("issues.jsonl", "export-state.json") if p not in lines]
+    if missing:
+        ignore.write_text("\n".join(lines + ["# JSONL export: drifts from Dolt; the Dolt remote is the backup", *missing]) + "\n")
+        changed = True
+    if run("git", "ls-files", ".beads/issues.jsonl").strip():
+        run("git", "rm", "-q", "--cached", ".beads/issues.jsonl")
+        changed = True
+    return changed
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("-p", "--prefix", help="issue prefix (default: the folder name)")
+    args = ap.parse_args(argv)
+
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode != 0:
+        sys.exit("bd-adopt: not in a git repo; run `git init` first")
+    repo = Path(top.stdout.strip())
+    os.chdir(repo)
+
+    if subprocess.run(["git", "diff", "--cached", "--quiet"]).returncode != 0:
+        print(
+            "bd-adopt: refusing to run with staged git changes; commit or unstage them first, then re-run 'bd init'.",
+            file=sys.stderr,
+        )
+        return 1
+
+    before = head()
+    if (repo / ".beads").is_dir():
+        print("beads: already initialized")
+    else:
+        init = [BD, "init", "--skip-agents", "--role", "maintainer", "--non-interactive"]
+        if args.prefix:
+            init += ["--prefix", args.prefix]
+        run(*init)
+        print("beads: initialized (no AGENTS.md, CLAUDE.md or Cursor files)")
+    init_commit = head() if head() != before else None
+
+    for key, want in (("agent.profile", "team-maintainer"), ("no-git-ops", "false")):
+        if run(BD, "config", "get", key).strip() != want:
+            run(BD, "config", "set", key, want)
+    print("profile: team-maintainer, no-git-ops false")
+    print("jsonl export: " + ("taken out of git" if drop_jsonl_export(repo) else "already out of git"))
+    print("claude hook: " + ("added" if add_claude_hook(repo) else "already there"))
+    print("codex hooks: " + ("added" if add_codex_hooks(repo) else "already there"))
+
+    paths = [".beads/config.yaml", ".beads/.gitignore", ".claude/settings.json", ".codex/hooks.json", ".gitignore"]
+    run("git", "add", "--", *[p for p in paths if (repo / p).exists()])
+    ignored = subprocess.run(["git", "check-ignore", "-q", ".beads/config.yaml"]).returncode == 0
+    staged = subprocess.run(["git", "diff", "--cached", "--quiet"]).returncode != 0
+    if not staged and not init_commit:
+        print("commit: nothing to commit")
+    else:
+        bead = json.loads(run(BD, "create", "Adopt beads: profile and session hooks", "-t", "chore", "-p", "3",
+                              "--description", "bd-adopt: bd init --skip-agents, team-maintainer profile, "
+                              "Claude bd prime hook, Codex bd codex-hook hooks.", "--json"))["id"]
+        run(BD, "update", bead, "--claim", "--status=in_progress")
+        msg = f"chore(beads): adopt beads: profile team-maintainer, bd session hooks ({bead})"
+        commit = ["git", "commit", "-q", "-m", msg]
+        if init_commit:
+            commit.insert(2, "--amend")
+        run(*commit)
+        run(BD, "close", bead, "--reason", f"committed {head()[:8]}")
+        print(f"commit: {msg}")
+    if ignored:
+        print("WARNING: .gitignore hides .beads/; add `!.beads/` so beads reach git")
+    print("\nNext: open Codex here and run /hooks to trust the bd hooks.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
