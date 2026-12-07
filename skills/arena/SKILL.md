@@ -13,7 +13,7 @@ Run N independent candidates against the **same** contract when a single first a
 1. State the exact artifact each candidate must produce.
 2. Write a 3–6 criterion rubric for judging in Phases C–D. Hold the rubric back from candidates (candidates only see the organic task prompt).
    - **Blinded comparison mode (optional, when comparing variants/prompts):** omit meta words (`eval`, `judge`, `rubric`, `candidate`, `arena`, `benchmark`) from candidate prompts and paths, never tell candidates other candidates exist, and label outputs neutrally (`A`, `B`, `C`) for the judge.
-3. Choose N runners (default 2–3 distinct providers via the dual transport in `../commander/SKILL.md`: `orchestrator_capabilities` + `delegate_task` with `isolation: "worktree"` in T3 Code; headless CLIs `claude -p`, `codex exec`, `gemini -p` in `/tmp/arena-<slug>/candidate-<n>/` worktrees outside T3; or fresh same-family seats if only one provider is reachable).
+3. Choose N runners (default 2–3 distinct providers via the dual transport in `../commander/SKILL.md`: `orchestrator_capabilities` + `delegate_task` with `isolation: "worktree"` in T3 Code; headless CLIs `claude -p`, `codex exec`, `agy -p` in `/tmp/arena-<slug>/candidate-<n>/` worktrees outside T3; or fresh same-family seats if only one provider is reachable).
 4. Isolate every candidate in its own worktree or `/tmp/arena-<slug>/candidate-<n>/` directory (`~/.agents/principles/separate-before-serializing-shared-state.md`).
 
 ## Phase B: Fan out

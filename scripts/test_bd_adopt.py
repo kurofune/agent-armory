@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+import foundation_check
+
 BIN = Path(__file__).resolve().parent.parent / "bin"
 
 
@@ -103,6 +105,8 @@ def repo(tmp_path):
     git(r, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "feat: start")
     (r / ".claude").mkdir()
     (r / ".claude/settings.json").write_text(json.dumps({"outputStyle": "x"}))
+    (r / ".agents").mkdir()
+    (r / ".agents/hooks.json").write_text(json.dumps({"lint": {"PostToolUse": []}}))
     return r
 
 
@@ -117,12 +121,57 @@ def test_adopt_sets_up_the_house_way(repo):
     assert settings["hooks"]["SessionStart"][0]["hooks"][0]["command"] == "bd prime --hook-json"
     codex = json.loads((repo / ".codex/hooks.json").read_text())["hooks"]
     assert set(codex) == {"SessionStart", "UserPromptSubmit", "PreCompact", "PostCompact"}
+    antigravity = json.loads((repo / ".agents/hooks.json").read_text())
+    assert antigravity["lint"] == {"PostToolUse": []}
+    assert foundation_check.antigravity_runs_bd_prime(repo)
     config = (repo / ".beads/config.yaml").read_text()
     assert "profile: team-maintainer" in config and "no-git-ops: false" in config
     log = git(repo, "log", "--format=%s").splitlines()
     assert len(log) == 2 and log[1] == "feat: start"
     assert log[0].startswith("chore(beads): adopt beads") and "(gm-" in log[0]
-    assert git(repo, "status", "--porcelain", "--", ".beads/config.yaml", ".claude", ".codex") == ""
+    assert git(repo, "status", "--porcelain", "--", ".beads/config.yaml", ".claude", ".codex", ".agents") == ""
+
+
+def antigravity_hook(repo, event, path):
+    command = json.loads((repo / ".agents/hooks.json").read_text())["beads-prime"]["SessionStart"][0]["command"]
+    out = subprocess.run(["sh", "-c", command], cwd=repo / ".agents", input=json.dumps(event), text=True,
+                         capture_output=True, env={"PATH": path, "HOME": str(repo / "nohome")})
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+@needs_bd
+def test_the_antigravity_hook_injects_bd_prime_into_a_root_conversation_only(repo, tmp_path):
+    assert adopt(repo, "--prefix", "gm").returncode == 0
+    fakebin = tmp_path / "fakebin"
+    fakebin.mkdir()
+    fake(fakebin / "bd", "CONTEXT FROM")
+    (fakebin / "python3").symlink_to(shutil.which("python3"))
+    path = f"{fakebin}:/usr/bin:/bin"
+    injected = {"injectSteps": [{"systemMessage": {"systemMessage": "CONTEXT FROM prime\n"}}]}
+
+    assert antigravity_hook(repo, {"conversationId": "a", "rootConversationId": "a"}, path) == injected
+    assert antigravity_hook(repo, {"conversationId": "a"}, path) == injected
+    assert antigravity_hook(repo, {"conversationId": "b", "rootConversationId": "a"}, path) == {}
+
+
+@needs_bd
+def test_adopt_keeps_a_hand_written_antigravity_bd_prime_hook(repo):
+    (repo / ".agents/hooks.json").write_text(json.dumps({"mine": {"SessionStart": [{"command": "bd prime | wrap"}]}}))
+    assert adopt(repo, "--prefix", "gm").returncode == 0
+    assert list(json.loads((repo / ".agents/hooks.json").read_text())) == ["mine"]
+
+
+@needs_bd
+def test_adopt_refreshes_its_own_hook_and_adds_one_beside_a_disabled_hand_written_hook(repo):
+    (repo / ".agents/hooks.json").write_text(json.dumps({
+        "mine": {"enabled": False, "SessionStart": [{"command": "bd prime | wrap"}]},
+        "beads-prime": {"SessionStart": [{"command": "old"}], "Stop": [{"command": "./notify.sh"}]},
+    }))
+    assert adopt(repo, "--prefix", "gm").returncode == 0
+    hooks = json.loads((repo / ".agents/hooks.json").read_text())
+    assert hooks["beads-prime"]["Stop"] == [{"command": "./notify.sh"}]
+    assert foundation_check.antigravity_runs_bd_prime(repo)
 
 
 @needs_bd

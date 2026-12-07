@@ -3,6 +3,7 @@
 
     armory update              Update global skills, bundles, upstream paths, Homebrew, global npm
     armory bundle [name]       Link a bundle's skills and MCP servers into the current git repo
+    armory unbundle <name>     Take a bundle's skill links and MCP servers out of the current git repo
     armory apply [args...]     Run `chezmoi apply`
     armory diff [args...]      Run `chezmoi diff`
     armory test [args...]      Run the ~/.agents pytest suite via uv
@@ -30,7 +31,7 @@ SKILLS_CLI = "skills@1.7.0"
 def update_steps() -> list[tuple[str, list[str], Path]]:
     plan = [("global skills", ["python3", str(STORE / "scripts" / "update-skills.py")], STORE)]
     if BUNDLES.is_dir():
-        for bundle in sorted(p for p in BUNDLES.iterdir() if (p / ".agents" / "skills").is_dir()):
+        for bundle in sorted(p for p in BUNDLES.iterdir() if (p / "skills-lock.json").is_file()):
             plan.append((f"bundle {bundle.name}", ["npx", "-y", SKILLS_CLI, "update", "-p", "-y"], bundle))
     plan += [
         ("upstream paths", ["python3", str(STORE / "scripts" / "upstream_paths.py")], STORE),
@@ -46,7 +47,7 @@ def cmd_update(argv: list[str]) -> int:
         print(
             "Update every skill and CLI this setup uses.\n\n"
             "    armory update\n\n"
-            "Runs global skills, every bundle, upstream path checks, Homebrew, and global npm.\n"
+            "Runs global skills, every bundle with a skills-lock.json, upstream path checks, Homebrew, and global npm.\n"
             "A failed step does not stop the rest. Nothing is committed."
         )
         return 0
@@ -74,7 +75,8 @@ def _bundle_die(message: str) -> None:
 def bundle_names() -> list[str]:
     if not BUNDLES.is_dir():
         return []
-    return sorted(p.name for p in BUNDLES.iterdir() if (p / ".agents" / "skills").is_dir())
+    return sorted(p.name for p in BUNDLES.iterdir()
+                  if (p / ".agents" / "skills").is_dir() or (p / "mcp.toml").is_file())
 
 
 def repo_root() -> Path:
@@ -88,6 +90,8 @@ def repo_root() -> Path:
 
 def link_skills(bundle: Path, repo: Path) -> list[str]:
     source = bundle / ".agents" / "skills"
+    if not source.is_dir():
+        return []
     skills = sorted(p.name for p in source.iterdir() if (p / "SKILL.md").is_file())
     notes = []
     for skill_dir in SKILL_DIRS:
@@ -110,6 +114,18 @@ def link_skills(bundle: Path, repo: Path) -> list[str]:
                     link.unlink()
     notes.append(f"{len(skills)} skills linked into {', '.join(SKILL_DIRS)}")
     return notes
+
+
+def unlink_skills(bundle: Path, repo: Path) -> list[str]:
+    source = bundle / ".agents" / "skills"
+    removed = 0
+    for skill_dir in SKILL_DIRS:
+        target_dir = repo / skill_dir
+        for link in target_dir.iterdir() if target_dir.is_dir() else ():
+            if link.is_symlink() and Path(os.readlink(link)).is_relative_to(source):
+                link.unlink()
+                removed += 1
+    return [f"{removed} skill links removed from {', '.join(SKILL_DIRS)}"] if removed else []
 
 
 def read_json(path: Path) -> dict:
@@ -166,23 +182,81 @@ def add_mcp_servers(bundle: Path, repo: Path) -> list[str]:
     return [f"MCP servers {', '.join(servers)} in .mcp.json and .codex/config.toml"]
 
 
-def cmd_bundle(argv: list[str]) -> int:
+def without_codex_servers(text: str, names: list[str]) -> str:
+    """config.toml text with each `[mcp_servers.<name>]` table, and its sub-tables, cut out."""
+    headers = tuple(f"[mcp_servers.{form}" for name in names for form in (f'"{name}"', name))
+    kept, cutting = [], False
+    for line in text.splitlines(keepends=True):
+        if line.startswith("["):
+            cutting = any(line.startswith(header + end) for header in headers for end in ("]", "."))
+        if not cutting:
+            kept.append(line)
+    rest = "".join(kept)
+    return rest.rstrip("\n") + "\n" if rest.strip() else ""
+
+
+def remove_mcp_servers(bundle: Path, repo: Path) -> list[str]:
+    manifest = bundle / "mcp.toml"
+    if not manifest.exists():
+        return []
+    names = list(tomllib.loads(manifest.read_text()))
+
+    mcp_json = repo / ".mcp.json"
+    data = read_json(mcp_json)
+    if any(data.get("mcpServers", {}).pop(name, None) for name in names):
+        write_json(mcp_json, data)
+
+    settings_path = repo / ".claude" / "settings.json"
+    settings = read_json(settings_path)
+    approved = settings.get("enabledMcpjsonServers", [])
+    if any(name in approved for name in names):
+        settings["enabledMcpjsonServers"] = [name for name in approved if name not in names]
+        write_json(settings_path, settings)
+
+    codex_path = repo / ".codex" / "config.toml"
+    if codex_path.exists():
+        text = codex_path.read_text()
+        trimmed = without_codex_servers(text, names)
+        if trimmed != text:
+            codex_path.write_text(trimmed)
+
+    return [f"MCP servers {', '.join(names)} out of .mcp.json, .claude/settings.json and .codex/config.toml"]
+
+
+def bundle_command(verb: str, summary: str, argv: list[str]) -> Path | None:
+    """The bundle folder `armory <verb> <name>` names; None after printing usage."""
     names = bundle_names()
     if len(argv) != 1 or argv[0] in ("-h", "--help"):
-        print(
-            "Hook a skill bundle from ~/.agents/bundles into the git repo you are in.\n\n"
-            "    armory bundle <name>\n\n"
-            f"bundles: {', '.join(names) or 'none'}"
-        )
-        return 0 if argv and argv[0] in ("-h", "--help") else 1
-    name = argv[0]
-    if name not in names:
-        _bundle_die(f"no bundle {name!r}; bundles: {', '.join(names) or 'none'}")
-    bundle = BUNDLES / name
+        print(f"{summary}\n\n    armory {verb} <name>\n\nbundles: {', '.join(names) or 'none'}")
+        return None
+    if argv[0] not in names:
+        _bundle_die(f"no bundle {argv[0]!r}; bundles: {', '.join(names) or 'none'}")
+    return BUNDLES / argv[0]
+
+
+def usage_status(argv: list[str]) -> int:
+    return 0 if argv and argv[0] in ("-h", "--help") else 1
+
+
+def cmd_bundle(argv: list[str]) -> int:
+    bundle = bundle_command("bundle", "Hook a bundle from ~/.agents/bundles into the git repo you are in.", argv)
+    if bundle is None:
+        return usage_status(argv)
     repo = repo_root()
     for note in link_skills(bundle, repo) + add_mcp_servers(bundle, repo):
         print(f"armory bundle: {note}")
-    print(f"armory bundle: {name} hooked into {repo}; commit .agents .claude .codex .mcp.json")
+    print(f"armory bundle: {bundle.name} hooked into {repo}; commit .agents .claude .codex .mcp.json")
+    return 0
+
+
+def cmd_unbundle(argv: list[str]) -> int:
+    bundle = bundle_command("unbundle", "Take a bundle's skill links and MCP servers out of the git repo you are in.", argv)
+    if bundle is None:
+        return usage_status(argv)
+    repo = repo_root()
+    for note in unlink_skills(bundle, repo) + remove_mcp_servers(bundle, repo):
+        print(f"armory unbundle: {note}")
+    print(f"armory unbundle: {bundle.name} taken out of {repo}; commit .agents .claude .codex .mcp.json")
     return 0
 
 
@@ -258,6 +332,7 @@ def cmd_secrets_gui(argv: list[str]) -> int:
 COMMANDS = {
     "update": cmd_update,
     "bundle": cmd_bundle,
+    "unbundle": cmd_unbundle,
     "apply": lambda argv: cmd_chezmoi("apply", argv),
     "diff": lambda argv: cmd_chezmoi("diff", argv),
     "test": cmd_test,

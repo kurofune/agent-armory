@@ -17,11 +17,12 @@ Sole landing engine called at the end of every build playbook. `full-send` and `
 1. **Proof:** confirm recorded real-surface verification + green repo tests/gates cover the current diff. Never land a guess.
 2. **Stage by path:** run `git status --short` and stage only intended files (`git add <paths>`, never `git add .`). Leave scratch files and `decisions.tsv` out of git unless explicitly requested.
 3. **Comment hygiene:** inspect the full landing diff against its base (`git diff --cached <base>`, covering earlier branch commits, staged edits, and new files) for added comment lines or suppressions. If any were added, run `~/.agents/skills/no-comments/SKILL.md` once before committing. If none were added, note `no-comments: n/a (0 added comments)`.
-4. **Commit:** Conventional Commit subject (`type(scope): subject`, including bead ID in `.beads/` repos).
+4. **State:** if the repo has `CURRENT.md` and this work moved project state, update it now and stage it, so the update lands in this commit.
+5. **Commit:** Conventional Commit subject (`type(scope): subject`, including bead ID in `.beads/` repos).
 
 ## 3. Push or PR flow
 
-- **Trunk land:** `git push`; once push succeeds, close the standalone bead (or epic) and run `bd dolt push` in `.beads/` repos. Update `CURRENT.md` if state meaningfully moved.
+- **Trunk land:** `git push`; once push succeeds, close the standalone bead (or epic) and run `bd dolt push` in `.beads/` repos.
 - **Trunk hold:** confirm `HEAD` is on `review/<slug>` (or `review/<epic-slug>`), working tree clean, nothing pushed, and standalone bead or epic still `in_progress` (epic children closed at commit per §1).
 - **PR flow:** push branch, open a ready (never draft) PR with `pull_request_create` (in T3 Code) or `gh pr create` — concise problem-first title & body (≤40 lines, include 1-line proof). Wait via `watch_pull_request` (T3 Code) or `gh pr checks --watch` (terminal), fix real CI/review findings, confirm not `BEHIND`/`DIRTY` before merge, close the standalone bead (or epic) after merge succeeds (+ `bd dolt push`), and call `unwatch_pull_request` before handing back if stopping before merge.
 

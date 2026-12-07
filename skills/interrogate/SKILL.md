@@ -14,7 +14,7 @@ Scope is what the user names, or the branch diff from its merge base through the
 
 ## 2. Fan out (dual transport)
 
-Spawn 2–3 adversaries from distinct providers (via `orchestrator_capabilities` + `delegate_task` with `isolation: "worktree"` in T3 Code; or headless CLIs `claude -p`, `codex exec`, `gemini -p` on isolated `/tmp/interrogate-<slug>/adv-<n>/` worktrees outside T3; falling back to fresh same-family seats if only one provider is available). Copy uncommitted changes in scope into each worktree.
+Spawn 2–3 adversaries from distinct providers (via `orchestrator_capabilities` + `delegate_task` with `isolation: "worktree"` in T3 Code; or headless CLIs `claude -p`, `codex exec`, `agy -p` on isolated `/tmp/interrogate-<slug>/adv-<n>/` worktrees outside T3; falling back to fresh same-family seats if only one provider is available). Copy uncommitted changes in scope into each worktree.
 
 Every kickoff starts with `Read ~/.agents/skills/commander/worker.md before anything else.`, plus the scope, intent, and this brief:
 

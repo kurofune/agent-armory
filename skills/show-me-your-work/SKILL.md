@@ -32,7 +32,7 @@ Columns:
 
 Before handing back:
 1. **Self-check against ground truth:** inspect the log alongside `git log`, `git status`, and every referenced artifact path (plus the session transcript if the host harness exposes one). Verify each row maps to a real action and every evidence pointer resolves. Append superseding rows for any inaccurate entry or unlogged pivot.
-2. **Cross-model audit (dual transport):** spawn one read-only reviewer from another provider family (`orchestrator_capabilities` + `delegate_task` in T3 Code; headless CLI `codex exec` / `claude -p` / `gemini -p` outside T3; or `same-family fallback` if only one provider exists). Pass the log path, `git log` / diff summary, and artifact paths. Ask it to flag:
+2. **Cross-model audit (dual transport):** spawn one read-only reviewer from another provider family (`orchestrator_capabilities` + `delegate_task` in T3 Code; headless CLI `codex exec` / `claude -p` / `agy -p` outside T3; or `same-family fallback` if only one provider exists). Pass the log path, `git log` / diff summary, and artifact paths. Ask it to flag:
    - Decisions with weak or missing evidence.
    - Claims of verification lacking real output.
    - Risky or scope-creeping shortcuts.

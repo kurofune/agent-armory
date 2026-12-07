@@ -11,6 +11,7 @@ import foundation_check as fc
 CLAUDE_HOOK = {"hooks": {"SessionStart": [{"matcher": "", "hooks": [{"type": "command", "command": "bd prime --hook-json"}]}]}}
 CODEX_HOOK = {"hooks": {"SessionStart": [{"matcher": "startup|resume|clear", "hooks": [
     {"type": "command", "command": "bd codex-hook SessionStart", "statusMessage": "Loading Beads context"}]}]}}
+ANTIGRAVITY_HOOK = {"beads-prime": {"SessionStart": [{"type": "command", "command": "bd prime | wrap"}]}}
 PROFILE = 'agent:\n    profile: team-maintainer\nno-git-ops: false\n'
 
 
@@ -32,6 +33,8 @@ def good_repo(home, name="repo"):
     (repo / ".claude/settings.json").write_text(json.dumps(CLAUDE_HOOK))
     (repo / ".codex").mkdir()
     (repo / ".codex/hooks.json").write_text(json.dumps(CODEX_HOOK))
+    (repo / ".agents").mkdir()
+    (repo / ".agents/hooks.json").write_text(json.dumps(ANTIGRAVITY_HOOK))
     return repo
 
 
@@ -93,6 +96,17 @@ def test_missing_claude_hook_is_a_gap(tmp_path):
     repo = good_repo(tmp_path)
     (repo / ".claude/settings.json").write_text("{}")
     assert "claude: no `bd prime` SessionStart hook" in fc.check(repo, tmp_path, trusted(repo), has_remote)
+
+
+def test_missing_or_disabled_antigravity_hook_is_a_gap(tmp_path):
+    repo = good_repo(tmp_path)
+    gap = "antigravity: no `bd prime` SessionStart hook in .agents/hooks.json (fix: `bd init` here)"
+    disabled = {"beads-prime": {**ANTIGRAVITY_HOOK["beads-prime"], "enabled": False}}
+    for hooks in ({}, {"lint": {"PostToolUse": [{"matcher": "", "hooks": [{"command": "bd prime"}]}]}}, disabled):
+        (repo / ".agents/hooks.json").write_text(json.dumps(hooks))
+        assert gap in fc.check(repo, tmp_path, trusted(repo), has_remote), hooks
+    (repo / ".agents/hooks.json").unlink()
+    assert gap in fc.check(repo, tmp_path, trusted(repo), has_remote)
 
 
 def test_no_remotes_are_gaps(tmp_path):
@@ -187,3 +201,24 @@ def test_other_repos_skip_the_store_audit(tmp_path):
     (tmp_path / ".claude/hooks").mkdir(parents=True)
     (tmp_path / ".claude/hooks/stray.py").write_text("x\n")
     assert not any(g.startswith("unmanaged:") for g in fc.check(repo, tmp_path, trusted(repo), has_remote, managed=set))
+
+
+def test_store_passes_when_bd_prime_prints_the_store_template(tmp_path):
+    store = good_repo(tmp_path).rename(tmp_path / ".agents")
+    (store / "harness/beads").mkdir(parents=True)
+    (store / "harness/beads/PRIME.md").write_text("# Beads\n")
+    assert fc.check(store, tmp_path, trusted(store), has_remote, managed=set, prime_text=lambda _s: "# Beads\n") == []
+
+
+def test_store_reports_bd_prime_printing_other_text(tmp_path):
+    store = good_repo(tmp_path).rename(tmp_path / ".agents")
+    (store / "harness/beads").mkdir(parents=True)
+    (store / "harness/beads/PRIME.md").write_text("# Beads\n")
+    gaps = fc.check(store, tmp_path, trusted(store), has_remote, managed=set, prime_text=lambda _s: "# Default\n")
+    assert gaps == ["prime: `bd prime` does not print harness/beads/PRIME.md (fix: `chezmoi apply`)"]
+
+
+def test_store_reports_a_missing_prime_template(tmp_path):
+    store = good_repo(tmp_path).rename(tmp_path / ".agents")
+    gaps = fc.check(store, tmp_path, trusted(store), has_remote, managed=set)
+    assert gaps == ["prime: no harness/beads/PRIME.md in the store"]

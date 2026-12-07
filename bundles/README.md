@@ -9,7 +9,10 @@ that folder in every session, wherever you work.
 
 | Bundle | Skills | MCP servers |
 |---|---|---|
-| `gamedev` | Art: asset-pipeline, art-review (each repo's facts in its `docs/asset-pipeline.md`); tripo; ElevenLabs: music, sound-effects, speech-to-text, text-to-speech, voice-changer; Runpod: 16 skills | fal-ai |
+| `gamedev` | House game-art craft: asset-pipeline, art-review (each repo's facts in its `docs/asset-pipeline.md`), blueprint-3d, tripo | none |
+| `elevenlabs` | ElevenLabs audio: music, sound-effects, speech-to-text, text-to-speech, voice-changer | none |
+| `fal` | none | fal-ai (video and motion references; asset-pipeline uses it only when motion-ref work starts) |
+| `runpod` | Runpod: the `runpod` router, `runpodctl` and 16 `runpod-*` skills, for repos that run GPU or serverless work | none |
 
 ## Hook up a new repo
 
@@ -25,17 +28,29 @@ git add .agents .claude .codex .mcp.json && git commit -m "chore: hook up gamede
 - Codex reads the repo's `.codex/config.toml` only when it trusts the repo. Say
   yes the first time Codex asks.
 - `armory bundle` with no argument lists the bundles.
+- A repo can use more than one bundle: run `armory bundle` once for each.
+
+## Take a bundle out of a repo
+
+```sh
+armory unbundle fal
+git add .agents .claude .codex .mcp.json && git commit -m "chore: drop the fal bundle"
+```
+
+It removes the links that point into that bundle and the bundle's MCP servers
+from `.mcp.json`, `.claude/settings.json` and `.codex/config.toml`. The repo's
+own skills and other servers stay.
 
 ## Add, update or remove a skill
 
-`armory update` updates every bundle, with everything else. The commands below
-work on one bundle by hand.
+`armory update` updates every bundle that has a `skills-lock.json`, with
+everything else. The commands below work on one bundle by hand.
 
 The `npx skills` CLI manages the bundle. Run it from the bundle folder, without
 `-g`:
 
 ```sh
-cd ~/.agents/bundles/gamedev
+cd ~/.agents/bundles/elevenlabs
 npx -y skills@1.7.0 add elevenlabs/skills --skill music -a claude-code -a codex -y
 npx -y skills@1.7.0 update -p
 npx -y skills@1.7.0 remove music -y
@@ -44,7 +59,7 @@ npx -y skills@1.7.0 remove music -y
 `skills-lock.json` in the bundle folder records what npx installed. A skill you
 write yourself (like `tripo`) goes straight into `.agents/skills/<name>/`.
 
-After an add or a remove, run `armory bundle gamedev` again in each repo that
+After an add or a remove, run `armory bundle <name>` again in each repo that
 uses the bundle, and commit. A rerun also drops links to skills that left the
 bundle. An update needs no rerun, because the links point at the bundle.
 
@@ -68,4 +83,5 @@ environment, never in the repo.
 mkdir -p ~/.agents/bundles/<name>/.agents/skills
 ```
 
-Then add skills as above. `armory bundle <name>` finds it.
+Then add skills as above. `armory bundle <name>` finds it. A bundle can also be
+MCP servers only: a folder with just an `mcp.toml` (like `fal`).

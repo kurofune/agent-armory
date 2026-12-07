@@ -11,7 +11,7 @@ guide for the installed CLI version. Deeper pages: `tripo docs --topic commands/
 
 ## Local setup
 
-- The key is `TRIPO3D_API_KEY` (secrets.env). Run the CLI as
+- The key is `TRIPO3D_API_KEY` in `~/.config/agents/secrets.env`. Run the CLI as
   `TRIPO_API_KEY="$TRIPO3D_API_KEY" tripo ...`. Never print the key.
 - The account is on the international region (`ov`). API base:
   `https://openapi.tripo3d.ai/v3`. The docs' `.com` host rejects the key.
@@ -23,6 +23,8 @@ guide for the installed CLI version. Deeper pages: `tripo docs --topic commands/
   - **Tripo H3.1 (`--model tripo-v3.1`, wire `v3.1-20260211`, ~20–50 cr):** Legacy H-series; use only when H3.1-only CLI flags (`smart_low_poly`, `generate_parts`) are specifically required.
   - **When unsure for a new hero/asset family:** Run a ~$2 side-by-side bake-off (`P2` vs `H3.5 + v3.0 quad`) on the same flat-lit approved 2D views and judge wireframes + close-ups in-engine before committing a whole roster.
 - **Flat-lit 2D inputs for clean albedo:** `delight=true` on Texture `v3.5` cannot erase heavy directional shadows or drawn comic cross-hatching baked into the input concept sheet. Feed flat diffuse unlit views (and keep reusable base bodies free of character-specific scars/decals so they don't bake into the shared normal map).
+- **Full-resolution inputs:** send dedicated views of one subject (2048+ px, plain background, neutral or T pose, no lettering), with separate front, side and back views of the same design for multiview. A small figure cropped out of a board and upscaled returns a soft model.
+- **Check every Tripo rig:** read the bone tree and count the bones each clip drives before using a rig or its skin weights. A quadruped auto-rig (v2.5) once parented the spine, tail and a hind leg under one hip and drove 12 of 22 bones, which played as a broken hip.
 - **Concurrency:** Tripo shares a tight generation concurrency pool — run generation commands sequentially (or at most 2 in parallel) to avoid concurrency rejections.
 - Update the CLI with `npm update -g tripo-cli`. This skill needs no edit when it changes.
 
@@ -31,6 +33,6 @@ guide for the installed CLI version. Deeper pages: `tripo docs --topic commands/
 Never decimate a raw glTF/GLB without welding coincident UV-seam vertices first — glTF splits vertices along UV island seams, so naive decimation tears every island into open cracks and sharp shading steps. Pick the proven path for the asset:
 
 - **Tripo server-side quad retopo (`<= 10,000` quads / `20,000` tris):** `tripo mesh decimate --model v3.0 --quad --face-limit <500..10000> --smart-uv` (clean quad flow + fresh UVs; `--smart-uv` requires `--model v3.0`; capped at 10k quads).
-- **Blender seam-protected decimate + high-poly normal transfer (rigged characters, `> 20k` tris, or keeping existing UVs/skin weights):** `Blender --background --python .agents/skills/asset-pipeline/scripts/mesh_prep.py -- prep-character|prep-prop|batch ...` — welds UV seams at `0.01 mm` (`1e-5`), protects UV seam vertices during Collapse Decimate, transfers high-poly smooth normals (`DATA_TRANSFER` `CUSTOM_NORMAL`), normalizes facing/height/ground, and for Mixamo clips swings the Tripo A-pose arm chain onto the Mixamo T-pose rest before retargeting + arm-clearance push.
+- **Blender seam-protected decimate + high-poly normal transfer (rigged characters, `> 20k` tris, or keeping existing UVs/skin weights):** `Blender --background --python .agents/skills/asset-pipeline/scripts/mesh_prep.py -- prep-character|prep-prop|batch ...` — welds UV seams at `0.01 mm` (`1e-5`), protects UV seam vertices during Collapse Decimate, transfers high-poly smooth normals (`DATA_TRANSFER` `CUSTOM_NORMAL`), normalizes facing/height/ground, and for Mixamo clips swings the Tripo A-pose arm chain onto the Mixamo T-pose rest before retargeting + head and arm clearance push.
 - **Blender Smart-UV + Cycles high-to-low bake (unrigged static masters needing a dedicated high-res face/head UV page):** `Blender --background --python .agents/skills/asset-pipeline/scripts/mesh_prep.py -- decimate-bake --src high.glb --out low.glb --tris <N> [--region-page PX:zlo,zhi,half,front:facing]`.
-- **Gate every exported GLB:** `uv run .agents/skills/asset-pipeline/scripts/measure_mesh_seams.py --check <glbs...>` (`open_edges <= 1%`), and for Mixamo-rigged characters run `measure_limb_clearance.py` in Blender (`worst_inside_share <= 0.01`).
+- **Gate every exported GLB:** `uv run .agents/skills/asset-pipeline/scripts/measure_mesh_seams.py --check <glbs...>` (`open_edges <= 1%`), and for Mixamo-rigged characters run `measure_limb_clearance.py` in Blender (`worst_inside_share` and `head` each `<= 0.01`).

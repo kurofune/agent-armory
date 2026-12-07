@@ -572,13 +572,13 @@ def record_round(
         raise SystemExit("verdicts do not fit the rubric:\n  " + "\n  ".join(problems))
 
     names = [n for n, _ in reviewers]
-    allowed = set(rubric.reviewers) | set(rubric.advisors) | set(rubric.substitutes)
-    deciding = [n for n in names if n in rubric.reviewers]
+    seats = {n: n for n in names if n in rubric.reviewers}
     for sub in (n for n in names if n in rubric.substitutes):
-        missing_for_sub = [seat for seat in rubric.substitutes[sub] if seat not in deciding]
-        if missing_for_sub:
-            deciding.append(missing_for_sub[0])
-    if sorted(deciding) != sorted(rubric.reviewers) or any(n not in allowed for n in names):
+        free = [seat for seat in rubric.substitutes[sub] if seat not in seats.values()]
+        if free:
+            seats[sub] = free[0]
+    unseated = [n for n in names if n not in seats and n not in rubric.advisors]
+    if sorted(seats.values()) != sorted(rubric.reviewers) or unseated:
         raise SystemExit(
             f"a round needs one verdict from each deciding reviewer: {', '.join(rubric.reviewers)} "
             f"(substitutes: {', '.join(rubric.substitutes) or 'none'}; "
@@ -601,9 +601,10 @@ def record_round(
             )
             own = verdict_passes(rubric, verdicts[asset_id], bool(info.get("animated", False)))
             pair_won = None if "pair" not in key else data["pair"] == key["pair"]["new"]
-            advisory = rname in rubric.advisors
+            advisory = rname not in seats
             entry: dict[str, object] = {
                 "reviewer": rname,
+                "seat": seats.get(rname),
                 "advisory": advisory,
                 "void": canary_passed,
                 "passes": own,
@@ -617,7 +618,7 @@ def record_round(
                 blocking.append(rname)
 
         valid_deciding = [r for r in out_reviewers if not r["void"] and not r["advisory"]]
-        result = "invalid" if not valid_deciding else "block" if blocking else "pass"
+        result = "block" if blocking else "pass" if len(valid_deciding) == len(rubric.reviewers) else "invalid"
         round_num = int(info["round"])
         record = {
             "asset": asset_id,
@@ -727,8 +728,8 @@ def run_self_tests() -> None:
                         {"key": "motion", "label": "Motion", "description": "Smooth action", "min": 2, "only_if_animated": True},
                     ],
                     "reviewers": ["fable-5.2", "astra-6.2"],
-                    "substitutes": {"opus-5.5": ["fable-5.2", "astra-6.2"]},
-                    "advisors": ["neon"],
+                    "substitutes": {"opus-5.5": ["fable-5.2"], "sol-6.2": ["astra-6.2"]},
+                    "advisors": ["neon", "sol-6.2"],
                 }
             )
         )
@@ -778,10 +779,26 @@ def run_self_tests() -> None:
         neon_file.write_text(json.dumps({"candidates": {hero_code: good_verdict, bad_code: bad_verdict}}))
 
         written = record_round(rubric, key["packet"], [fable_file, astra_file, neon_file], root=root)
-        assert len(written) == 1 and written[0]["result"] == "pass"
+        assert len(written) == 1 and written[0]["result"] == "invalid"
         by_r = {r["reviewer"]: r for r in written[0]["reviewers"]}
         assert by_r["astra-6.2"]["void"] is True and by_r["fable-5.2"]["void"] is False and by_r["neon"]["advisory"] is True
         assert (root / "art/reviews/hero/round-1.json").is_file()
+
+        sol_file = root / "sol-6.2.json"
+        sol_file.write_text(json.dumps({"candidates": {hero_code: good_verdict, bad_code: bad_verdict}}))
+        seated = record_round(rubric, key["packet"], [fable_file, sol_file, neon_file], root=root)
+        by_r = {r["reviewer"]: r for r in seated[0]["reviewers"]}
+        assert seated[0]["result"] == "pass" and by_r["sol-6.2"]["seat"] == "astra-6.2" and by_r["sol-6.2"]["advisory"] is False
+        beside = record_round(rubric, key["packet"], [fable_file, astra_file, sol_file], root=root)
+        assert {r["reviewer"]: r for r in beside[0]["reviewers"]}["sol-6.2"]["advisory"] is True
+        opus_file = root / "opus-5.5.json"
+        opus_file.write_text(sol_file.read_text())
+        try:
+            record_round(rubric, key["packet"], [fable_file, opus_file], root=root)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("a same-family pair must not fill both deciding seats")
     print("review.py self-tests PASS")
 
 

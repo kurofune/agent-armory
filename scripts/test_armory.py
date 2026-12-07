@@ -26,8 +26,12 @@ def update_world(tmp_path):
         (store / "scripts" / f"{script}.py").write_text(
             f"import sys\nopen({str(log)!r}, 'a').write('{script}\\n')\n"
         )
-    for name in ("gamedev", "art"):
+    for name in ("gamedev", "art", "house"):
         (store / "bundles" / name / ".agents" / "skills").mkdir(parents=True)
+    for name in ("gamedev", "art"):
+        (store / "bundles" / name / "skills-lock.json").write_text('{"version": 1, "skills": {}}\n')
+    (store / "bundles" / "fal").mkdir()
+    (store / "bundles" / "fal" / "mcp.toml").write_text('[fal-ai]\nurl = "https://mcp.fal.ai/mcp"\n')
     bindir = tmp_path / "bin"
     bindir.mkdir()
     for cmd in ("npx", "brew", "npm"):
@@ -56,7 +60,7 @@ def calls(world):
     return world["log"].read_text().splitlines()
 
 
-def test_updates_global_skills_then_every_bundle_then_checks_upstream_paths_then_brew_then_npm(update_world):
+def test_updates_global_skills_then_every_locked_bundle_then_checks_upstream_paths_then_brew_then_npm(update_world):
     result = run_update(update_world)
     assert result.returncode == 0, result.stderr
     log = calls(update_world)
@@ -98,10 +102,10 @@ def repo(tmp_path):
     return path
 
 
-def run_bundle(store, cwd, *args):
+def run_bundle(store, cwd, *args, verb="bundle"):
     env = {**os.environ, "AGENTS_STORE": str(store)}
     return subprocess.run(
-        ["python3", str(TOOL), "bundle", *args], cwd=cwd, env=env, capture_output=True, text=True
+        ["python3", str(TOOL), verb, *args], cwd=cwd, env=env, capture_output=True, text=True
     )
 
 
@@ -188,6 +192,45 @@ def test_adds_mcp_servers_for_codex_and_keeps_existing_config(bundle_store, repo
         "url": "https://mcp.fal.ai/mcp",
         "bearer_token_env_var": "FAL_KEY",
     }
+
+
+def test_a_bundle_with_only_mcp_servers_wires_them_and_links_no_skills(bundle_store, repo):
+    fal = bundle_store / "bundles" / "fal"
+    fal.mkdir()
+    (fal / "mcp.toml").write_text('[fal-ai]\nurl = "https://mcp.fal.ai/mcp"\nbearer_token_env_var = "FAL_KEY"\n')
+    result = run_bundle(bundle_store, repo, "fal")
+    assert result.returncode == 0, result.stderr
+    assert "fal-ai" in json.loads((repo / ".mcp.json").read_text())["mcpServers"]
+    assert not (repo / ".agents").exists()
+    assert "fal, gamedev" in run_bundle(bundle_store, repo).stdout
+
+
+def test_unbundle_takes_out_the_bundle_links_and_servers_and_nothing_else(bundle_store, repo):
+    own = repo / ".agents" / "skills" / "mine"
+    own.mkdir(parents=True)
+    (own / "SKILL.md").write_text("mine")
+    (repo / ".mcp.json").write_text(json.dumps({"mcpServers": {"other": {"type": "stdio", "command": "x"}}}))
+    (repo / ".codex").mkdir()
+    (repo / ".codex" / "config.toml").write_text(
+        '[features]\nhooks = true\n\n[mcp_servers."fal-ai".env]\nA = "b"\n\n[mcp_servers.other]\nurl = "https://x"\n'
+    )
+    run_bundle(bundle_store, repo, "gamedev")
+
+    result = run_bundle(bundle_store, repo, "gamedev", verb="unbundle")
+
+    assert result.returncode == 0, result.stderr
+    assert sorted(p.name for p in (repo / ".agents" / "skills").iterdir()) == ["mine"]
+    assert list((repo / ".claude" / "skills").iterdir()) == []
+    assert json.loads((repo / ".mcp.json").read_text())["mcpServers"] == {"other": {"type": "stdio", "command": "x"}}
+    assert json.loads((repo / ".claude" / "settings.json").read_text())["enabledMcpjsonServers"] == []
+    config = tomllib.loads((repo / ".codex" / "config.toml").read_text())
+    assert config == {"features": {"hooks": True}, "mcp_servers": {"other": {"url": "https://x"}}}
+
+
+def test_unbundle_in_a_repo_that_never_had_the_bundle_writes_nothing(bundle_store, repo):
+    result = run_bundle(bundle_store, repo, "gamedev", verb="unbundle")
+    assert result.returncode == 0, result.stderr
+    assert [p.name for p in repo.iterdir()] == [".git"]
 
 
 def test_unknown_bundle_fails_and_names_the_bundles_that_exist(bundle_store, repo):

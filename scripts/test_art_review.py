@@ -44,7 +44,7 @@ def _material_rubric_dict() -> dict:
             {"key": "appeal", "label": "Appeal", "description": "Charm and craft", "min": None},
         ],
         "reviewers": ["fable-5.2", "astra-6.2"],
-        "substitutes": {"opus-5.5": ["fable-5.2", "astra-6.2"]},
+        "substitutes": {"opus-5.5": ["fable-5.2"], "sol-6.2": ["astra-6.2"]},
         "advisors": ["sonnet-5.5", "sol-6.2", "neon"],
     }
 
@@ -73,7 +73,7 @@ def _stylized_rubric_dict() -> dict:
             {"key": "camera_readability", "label": "Camera readability", "description": "Readable at gameplay distance", "min": 2},
         ],
         "reviewers": ["fable-5.2", "astra-6.2"],
-        "substitutes": {"opus-5.5": ["fable-5.2", "astra-6.2"]},
+        "substitutes": {"opus-5.5": ["fable-5.2"], "sol-6.2": ["astra-6.2"]},
         "advisors": ["neon"],
     }
 

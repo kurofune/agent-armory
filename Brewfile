@@ -8,4 +8,4 @@ brew "ripgrep"
 brew "node"        # npx skills
 brew "beads"       # beads issue tracker — the formula is `beads`; the binary is `bd`
 brew "playwright-cli" # playwright-cli skill
-brew "gemini-cli"     # gemini / antigravity harness
+cask "antigravity-cli" # agy: the Gemini seat for headless cross-model calls outside T3 Code

@@ -11,6 +11,8 @@ inside another repo's tree (third-party clones) are skipped. For each active rep
     codex     `.codex/hooks.json` runs a bd hook at SessionStart, and Codex
               trusts every handler in it (the trusted_hash in
               ~/.codex/config.toml matches the handler, at this path)
+    antigravity `.agents/hooks.json` runs `bd prime` at SessionStart (the app,
+              T3 Code and `agy` read it; T3 Code ignores the global hooks file)
     remote    git has a remote; bd has a Dolt remote
     memory    no Claude memory files for the repo (bd is the memory bank)
     rules     every `.claude/rules/*.md` is path-scoped (`paths:`)
@@ -20,6 +22,8 @@ inside another repo's tree (third-party clones) are skipped. For each active rep
               block in AGENTS.md, bd's Cursor files (`bd init` runs bd-adopt now)
     store     ~/.agents only: home_audit.py's unmanaged harness files and
               duplicate skills
+    prime     ~/.agents only: `bd prime` prints harness/beads/PRIME.md (the
+              global template every repo without its own .beads/PRIME.md gets)
 
     scripts/foundation_check.py            # ~/Projects and ~/.agents
     scripts/foundation_check.py --all      # print passing repos too
@@ -114,6 +118,13 @@ def claude_runs_bd_prime(repo):
     return any(c.startswith("bd prime") for c in commands(hooks, "SessionStart"))
 
 
+def antigravity_runs_bd_prime(repo):
+    """Antigravity names each hook and lists SessionStart handlers flat, with no matcher group."""
+    specs = load_json(repo / ".agents/hooks.json").values()
+    return any("bd prime" in h.get("command", "") for spec in specs
+               if spec.get("enabled", True) for h in spec.get("SessionStart", []))
+
+
 def codex_hook_hash(event, group, handler):
     """Codex's trusted_hash: sha256 of compact key-sorted {event_name, matcher?, hooks: [handler]}."""
     h = {"type": "command", "command": handler.get("command", ""),
@@ -177,7 +188,21 @@ def plain_init_leftovers(repo):
     return gaps
 
 
-def check(repo, home, codex_state, has_dolt_remote=dolt_remotes, managed=home_audit.chezmoi_targets):
+def bd_prime_text(store):
+    return subprocess.run(["bd", "prime", "--no-memories"], cwd=store, capture_output=True, text=True, timeout=60).stdout
+
+
+def prime_gaps(store, prime_text=bd_prime_text):
+    template = store / "harness/beads/PRIME.md"
+    if not template.exists():
+        return ["prime: no harness/beads/PRIME.md in the store"]
+    if prime_text(store) != template.read_text():
+        return ["prime: `bd prime` does not print harness/beads/PRIME.md (fix: `chezmoi apply`)"]
+    return []
+
+
+def check(repo, home, codex_state, has_dolt_remote=dolt_remotes, managed=home_audit.chezmoi_targets,
+          prime_text=bd_prime_text):
     """Gaps for one repo, as short strings."""
     gaps = []
     beads = (repo / ".beads").is_dir()
@@ -197,6 +222,8 @@ def check(repo, home, codex_state, has_dolt_remote=dolt_remotes, managed=home_au
             bad = codex_untrusted(hooks_path, codex_state)
             if bad:
                 gaps.append(f"codex: untrusted {', '.join(bad)} (run /hooks in Codex here)")
+        if not antigravity_runs_bd_prime(repo):
+            gaps.append("antigravity: no `bd prime` SessionStart hook in .agents/hooks.json (fix: `bd init` here)")
         if not has_dolt_remote(repo):
             gaps.append("remote: no Dolt remote")
         gaps.extend(beads_export_gaps(repo))
@@ -211,6 +238,7 @@ def check(repo, home, codex_state, has_dolt_remote=dolt_remotes, managed=home_au
         gaps.append(f"rules: not path-scoped: {', '.join(bad_rules)}")
     if repo == home / ".agents":
         gaps.extend(home_audit.audit(home, repo, managed()))
+        gaps.extend(prime_gaps(repo, prime_text))
     return gaps
 
 

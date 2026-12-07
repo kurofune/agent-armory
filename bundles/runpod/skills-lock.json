@@ -1,12 +1,6 @@
 {
   "version": 1,
   "skills": {
-    "music": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
-      "skillPath": "music/SKILL.md",
-      "computedHash": "f5307770bacfea37e8fb49aa1d5588d6af15dfdcec8a23d4bac781a0c26685de"
-    },
     "runpod": {
       "source": "runpod/runpod-plugins-official",
       "sourceType": "github",
@@ -114,30 +108,6 @@
       "sourceType": "github",
       "skillPath": "plugins/runpod/skills/runpodctl/SKILL.md",
       "computedHash": "840fc0fa71642318d9adb858036adad932f196b1c70d93d6908e0073208612a4"
-    },
-    "sound-effects": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
-      "skillPath": "sound-effects/SKILL.md",
-      "computedHash": "fa468bb2890e30b6a86c6f8df58eb86f97c273a2e46f3335ab93bd96908806ba"
-    },
-    "speech-to-text": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
-      "skillPath": "speech-to-text/SKILL.md",
-      "computedHash": "1e5c5b5fcb11bb0261089525fbe9f3709d8702e645c22cc789fae888eb7c4935"
-    },
-    "text-to-speech": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
-      "skillPath": "text-to-speech/SKILL.md",
-      "computedHash": "3053c758ca51fbfbaa1b8fd579998156c651bfde47ba80e9350f92123a01a249"
-    },
-    "voice-changer": {
-      "source": "elevenlabs/skills",
-      "sourceType": "github",
-      "skillPath": "voice-changer/SKILL.md",
-      "computedHash": "ac221cfd29945269bed07cb410673d04b8f6386d37fc7a321c3a551cac93560f"
     }
   }
 }

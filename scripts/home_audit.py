@@ -21,7 +21,8 @@ SURFACE = {
     ".claude": ["CLAUDE.md", "statusline-command.sh", "hooks/*", "skills/*", "agents/*",
                 "commands/*", "rules/*", "output-styles/*"],
     ".codex": ["AGENTS.md", "hooks.json", "rules/*", "prompts/*", "skills/*"],
-    ".gemini": ["GEMINI.md", "config/skills/*"],
+    ".gemini": ["GEMINI.md", "config/skills/*", "config/skills.json", "config/hooks.json",
+                "config/rules/*", "config/rules.json"],
 }
 # Written by other tools, never hand-authored here.
 OWNED_ELSEWHERE = {

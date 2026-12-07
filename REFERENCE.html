@@ -1241,15 +1241,15 @@
               </tr>
               <tr>
                 <td><code>bundles/</code></td>
-                <td>Repo-scoped skill and MCP bundles (such as <code>gamedev</code> with fal-ai tools). Attached per repository with <code>armory bundle &lt;name&gt;</code>.</td>
+                <td>Repo-scoped skill and MCP bundles (<code>gamedev</code>, <code>elevenlabs</code>, <code>fal</code>, <code>runpod</code>). Attached per repository with <code>armory bundle &lt;name&gt;</code> and removed with <code>armory unbundle &lt;name&gt;</code>.</td>
               </tr>
               <tr>
                 <td><code>harness/</code></td>
-                <td>Per-harness settings, hooks, statuslines, rules, and output styles (<code>claude/</code>, <code>codex/</code>, <code>secrets/</code>).</td>
+                <td>Per-harness settings, hooks, statuslines, rules, and output styles (<code>claude/</code>, <code>codex/</code>, <code>secrets/</code>), plus the global <code>bd prime</code> template (<code>beads/</code>).</td>
               </tr>
               <tr>
                 <td><code>home/</code></td>
-                <td>Chezmoi source root (<code>.chezmoiroot</code>) containing relative <code>symlink_*</code> entries and <code>.chezmoiscripts/</code> for Brewfile, skill links, Codex seed, and Claude plugins.</td>
+                <td>Chezmoi source root (<code>.chezmoiroot</code>) containing relative <code>symlink_*</code> entries and <code>.chezmoiscripts/</code> for Brewfile, skill links, the <code>bd prime</code> template link, Codex seed, and Claude plugins.</td>
               </tr>
               <tr>
                 <td><code>bin/</code> &amp; <code>scripts/</code></td>
@@ -1394,7 +1394,7 @@
               <tr>
                 <td>Model discovery</td>
                 <td>Calls <code>orchestrator_capabilities</code> once per thread to resolve live providers and models.</td>
-                <td>Detects installed headless CLIs on <code>PATH</code>: <code>codex exec</code>, <code>claude -p</code>, <code>gemini -p</code>.</td>
+                <td>Detects installed headless CLIs on <code>PATH</code>: <code>codex exec</code>, <code>claude -p</code>, <code>agy -p</code>.</td>
               </tr>
               <tr>
                 <td>Cross-family calls</td>

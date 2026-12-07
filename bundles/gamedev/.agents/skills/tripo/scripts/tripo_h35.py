@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# tool-scope: stage=3 route=tripo
 """Raw Tripo v3 HTTP client for H3.5 (v3.5-20261108) multiview & single-image generation.
 
 tripo-cli's client-side whitelist rejects v3.5-20261108; the international v3 API

@@ -28,6 +28,9 @@ Blender headless subcommands:
   Blender --background --python mesh_prep.py -- bake-reduce --src raw.glb --out part.glb \\
       [--tex-dir out_tex --tex-prefix part] [--report-dir boards/]
 
+  Blender --background --python mesh_prep.py -- anim-library --src rig.glb --out clips.glb \\
+      --clip idle=Idle.fbx [--clip ...] [--no-clearance-push]
+
   Blender --background --python mesh_prep.py -- batch manifest.json [target ...]
 """
 
@@ -63,6 +66,10 @@ CLEARANCE_TARGET = 0.004
 PUSH_STEP_DEG = 2.0
 PUSH_MAX_DEG = 50.0
 FOREARM_PUSH_MAX_DEG = 45.0
+# Neck, head and collarbones straighten toward their rest relation until the head clears the body.
+NECK_STRAIGHTEN_BONES = ("LeftShoulder", "RightShoulder", "Neck", "Head")
+NECK_STRAIGHTEN_STEP = 1.0 / 32.0
+NECK_ARM_ROUNDS = 2
 BAKE_CAGE = 0.006
 BAKE_REACH = 0.012
 BAKE_MARGIN = 4
@@ -122,6 +129,57 @@ def smooth_peaks(values: list[float], hold: int, blur: int) -> list[float]:
         sum(held[max(0, i - blur) : i + blur + 1]) / len(held[max(0, i - blur) : i + blur + 1])
         for i in range(n)
     ]
+
+
+def quat_mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Hamilton product of (w, x, y, z) quaternions."""
+    w1, x1, y1, z1 = a
+    w2, x2, y2, z2 = b
+    return np.array([
+        w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+        w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+        w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+        w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+    ])
+
+
+def quat_inv(q: np.ndarray) -> np.ndarray:
+    return np.array([q[0], -q[1], -q[2], -q[3]]) / float(q @ q)
+
+
+def quat_slerp_identity(q: np.ndarray, s: float) -> np.ndarray:
+    """Rotation `s` of the way from `q` back to no rotation, along the shorter arc."""
+    q = q / np.linalg.norm(q)
+    if q[0] < 0.0:
+        q = -q
+    angle = 2.0 * math.acos(min(1.0, float(q[0])))
+    n = np.linalg.norm(q[1:])
+    if n < 1e-12 or angle < 1e-9:
+        return np.array([1.0, 0.0, 0.0, 0.0])
+    half = 0.5 * angle * (1.0 - s)
+    return np.concatenate([[math.cos(half)], q[1:] / n * math.sin(half)])
+
+
+def straightened(
+    world: dict[str, np.ndarray],
+    rest_world: dict[str, np.ndarray],
+    parents: dict[str, str],
+    bones: list[str],
+    s: float,
+) -> dict[str, np.ndarray]:
+    """World rotations of `bones` with each one's turn away from its rest relation to its parent cut by `s`.
+
+    `bones` run parents first; a bone whose parent is also straightened follows its parent's new
+    rotation. s=0 returns the pose as given; s=1 returns every bone to its rest relation.
+    """
+    out = dict(world)
+    for bn in bones:
+        parent = parents[bn]
+        rest_rel = quat_mul(quat_inv(rest_world[parent]), rest_world[bn])
+        cur_rel = quat_mul(quat_inv(world[parent]), world[bn])
+        dev = quat_mul(quat_inv(rest_rel), cur_rel)
+        out[bn] = quat_mul(quat_mul(out[parent], rest_rel), quat_slerp_identity(dev, s))
+    return {bn: out[bn] for bn in bones}
 
 
 def parse_region_page(spec: str) -> tuple[int, list[float], str]:
@@ -635,15 +693,19 @@ def _lit_material(name: str, normal_image):
     if normal_image is not None:
         tex = nt.nodes.new("ShaderNodeTexImage")
         tex.image = normal_image
-        tex.image.colorspace_settings.name = "Non-Color"
+        # Re-setting the colour space of an unsaved generated image regenerates (blanks) its pixels.
+        if tex.image.colorspace_settings.name != "Non-Color":
+            tex.image.colorspace_settings.name = "Non-Color"
         nm = nt.nodes.new("ShaderNodeNormalMap")
         nt.links.new(tex.outputs["Color"], nm.inputs["Color"])
         nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
     return mat
 
 
-def render_lit_views(obj, normal_image, size: int = 512, yaws=(0.0, 90.0, 180.0, 35.0)) -> list[np.ndarray]:
-    """Ortho renders of `obj` alone under a fixed key + rim light with only its normal map (grey material)."""
+def render_lit_views(obj, normal_image, size: int = 512, yaws=(0.0, 90.0, 180.0, 35.0), material=None,
+                     frame: float = 0.8) -> list[np.ndarray]:
+    """Ortho renders of `obj` alone under a fixed key + rim light with only its normal map (grey material),
+    or with `material` when given (e.g. a textured look)."""
     import bpy
     from mathutils import Vector
 
@@ -654,7 +716,7 @@ def render_lit_views(obj, normal_image, size: int = 512, yaws=(0.0, 90.0, 180.0,
     sc.render.resolution_x = sc.render.resolution_y = size
     sc.view_settings.view_transform = "Standard"
     saved = [(s, s.material) for s in obj.material_slots]
-    mat = _lit_material(f"{obj.name}_lit", normal_image)
+    mat = material if material is not None else _lit_material(f"{obj.name}_lit", normal_image)
     if not obj.material_slots:
         obj.data.materials.append(mat)
     for s in obj.material_slots:
@@ -680,7 +742,7 @@ def render_lit_views(obj, normal_image, size: int = 512, yaws=(0.0, 90.0, 180.0,
     lo = Vector((min(c.x for c in cs), min(c.y for c in cs), min(c.z for c in cs)))
     hi = Vector((max(c.x for c in cs), max(c.y for c in cs), max(c.z for c in cs)))
     centre, span = (lo + hi) / 2, max((hi - lo).length, 1e-4)
-    cam_d.ortho_scale = span * 0.8
+    cam_d.ortho_scale = span * frame
     out = []
     tmp = Path(tempfile.gettempdir()) / f"_lit_{obj.name}.png"
     for yaw in yaws:
@@ -1307,8 +1369,31 @@ def retarget_mixamo_clip(
             world_disp.y = (world_disp.y - f0_disp.y) * 0.35
         frames.append((dst_pose_world_rot, world_disp))
 
-    def pose_frame(world_rot: dict, world_disp, push: dict[str, tuple]) -> None:
+    neck_bones = [
+        bn
+        for bn in bones_ordered
+        if bn[len(dst_prefix) :] in NECK_STRAIGHTEN_BONES
+        and bn in matched_bones
+        and dst_arm.data.bones[bn].parent is not None
+        and dst_arm.data.bones[bn].parent.name in matched_bones
+    ]
+    neck_parents = {bn: dst_arm.data.bones[bn].parent.name for bn in neck_bones}
+
+    def as_np(q) -> np.ndarray:
+        return np.array([q.w, q.x, q.y, q.z])
+
+    def pose_frame(world_rot: dict, world_disp, push: dict[str, tuple], neck: float = 0.0) -> None:
         world_rot = dict(world_rot)
+        if neck > 0.0 and neck_bones:
+            names = neck_bones + [p for p in neck_parents.values() if p not in neck_bones]
+            moved = straightened(
+                {bn: as_np(world_rot[bn]) for bn in names},
+                {bn: as_np(dst_rest_world[bn]) for bn in names},
+                neck_parents,
+                neck_bones,
+                neck,
+            )
+            world_rot.update({bn: Quaternion(tuple(q)).normalized() for bn, q in moved.items()})
         for side, spec in push.items():
             angle, way_out = spec[0], spec[1]
             fore = spec[2] if len(spec) > 2 else 0.0
@@ -1344,10 +1429,39 @@ def retarget_mixamo_clip(
     angles = {side: [0.0] * len(frames) for side in sides}
     fores = {side: [0.0] * len(frames) for side in sides}
     ways = {side: [Vector((0.0, 0.0, 1.0))] * len(frames) for side in sides}
+    necks = [0.0] * len(frames)
     dst_arm.animation_data.use_nla = False
-    if probe is not None:
+    head_probe = probe is not None and len(probe.keep.get("Head", ())) > 0 and bool(neck_bones)
+    def arm_spec(i: int) -> dict[str, tuple]:
+        return {side: (angles[side][i], ways[side][i], fores[side][i]) for side in sides}
+
+    def neck_pass() -> int:
+        """Raise each frame's neck straightening until the head clears with the arms as pushed so far."""
+        stuck = 0
+        raw = list(necks)
         for i, (world_rot, world_disp) in enumerate(frames):
-            pose_frame(world_rot, world_disp, still)
+            pose_frame(world_rot, world_disp, arm_spec(i), necks[i])
+            if probe.read()[0]["Head"] <= CLEARANCE_TARGET:
+                continue
+            nlo, nhi = necks[i], 1.0
+            while nhi - nlo > NECK_STRAIGHTEN_STEP:
+                nmid = 0.5 * (nlo + nhi)
+                pose_frame(world_rot, world_disp, arm_spec(i), nmid)
+                if probe.read()[0]["Head"] > CLEARANCE_TARGET:
+                    nlo = nmid
+                else:
+                    nhi = nmid
+            raw[i] = nhi
+            if nhi >= 1.0:
+                pose_frame(world_rot, world_disp, arm_spec(i), 1.0)
+                stuck += probe.read()[0]["Head"] > CLEARANCE_TARGET
+        necks[:] = smooth_peaks(raw, 4, 2)
+        return stuck
+
+    def arm_pass() -> None:
+        """Open each upper arm (then elbow) until it clears the torso, with the neck as straightened."""
+        for i, (world_rot, world_disp) in enumerate(frames):
+            pose_frame(world_rot, world_disp, still, necks[i])
             shares, outs = probe.read()
             lo = {side: 0.0 for side in sides}
             hi = {
@@ -1357,7 +1471,7 @@ def retarget_mixamo_clip(
             way = {side: Vector(outs[side]) if outs[side] is not None else still[side][1] for side in sides}
             while any(hi[side] - lo[side] > PUSH_STEP_DEG for side in sides):
                 mid = {side: 0.5 * (lo[side] + hi[side]) for side in sides}
-                pose_frame(world_rot, world_disp, {side: (mid[side], way[side]) for side in sides})
+                pose_frame(world_rot, world_disp, {side: (mid[side], way[side]) for side in sides}, necks[i])
                 shares = probe.read()[0]
                 for side in sides:
                     if hi[side] - lo[side] > PUSH_STEP_DEG:
@@ -1366,7 +1480,7 @@ def retarget_mixamo_clip(
                         else:
                             hi[side] = mid[side]
             # A broad torso can still swallow the forearm with the upper arm at its limit; open the elbow too.
-            pose_frame(world_rot, world_disp, {side: (hi[side], way[side]) for side in sides})
+            pose_frame(world_rot, world_disp, {side: (hi[side], way[side]) for side in sides}, necks[i])
             shares = probe.read()[0]
             flo = {side: 0.0 for side in sides}
             fhi = {
@@ -1375,7 +1489,7 @@ def retarget_mixamo_clip(
             }
             while any(fhi[side] - flo[side] > PUSH_STEP_DEG for side in sides):
                 fmid = {side: 0.5 * (flo[side] + fhi[side]) for side in sides}
-                pose_frame(world_rot, world_disp, {side: (hi[side], way[side], fmid[side]) for side in sides})
+                pose_frame(world_rot, world_disp, {side: (hi[side], way[side], fmid[side]) for side in sides}, necks[i])
                 shares = probe.read()[0]
                 for side in sides:
                     if fhi[side] - flo[side] > PUSH_STEP_DEG:
@@ -1391,14 +1505,33 @@ def retarget_mixamo_clip(
             ways[side] = _smooth_ways(ways[side], angles[side], 4)
             angles[side] = smooth_peaks(angles[side], 4, 2)
             fores[side] = smooth_peaks(fores[side], 4, 2)
+
+    if probe is not None:
+        stuck = 0
+        # Arm flesh carries some of the neck and trap skin, so an opened arm can lift it back around the head:
+        # straighten the neck and open the arms in turn, ending on the neck (the arms have room to spare).
+        for _ in range(NECK_ARM_ROUNDS if head_probe else 1):
+            if head_probe:
+                stuck = neck_pass()
+            arm_pass()
+        if head_probe:
+            stuck = neck_pass()
         print(
             f"Clearance '{clip_name}': max arm push L={max(angles['Left']):.0f} R={max(angles['Right']):.0f} deg, "
-            f"elbow L={max(fores['Left']):.0f} R={max(fores['Right']):.0f} deg"
+            f"elbow L={max(fores['Left']):.0f} R={max(fores['Right']):.0f} deg, "
+            f"neck straightened {max(necks):.2f} of the way to rest"
+            + (f", head still in at rest relation on {stuck} frames" if stuck else "")
         )
 
+    keyed_worst = {"all": (0.0, 0), "Head": (0.0, 0)}
     for i, (world_rot, world_disp) in enumerate(frames):
         out_f = i + 1
-        pose_frame(world_rot, world_disp, {side: (angles[side][i], ways[side][i], fores[side][i]) for side in sides})
+        pose_frame(world_rot, world_disp, arm_spec(i), necks[i])
+        if probe is not None:
+            shares = probe.read()[0]
+            for group in keyed_worst:
+                if shares.get(group, 0.0) > keyed_worst[group][0]:
+                    keyed_worst[group] = (shares[group], out_f)
         for bn in matched_bones:
             pb = dst_arm.pose.bones[bn]
             pb.keyframe_insert(data_path="rotation_quaternion", frame=out_f)
@@ -1418,6 +1551,11 @@ def retarget_mixamo_clip(
             bpy.data.actions.remove(a, do_unlink=True)
 
     print(f"Retargeted clip '{clip_name}' from {fbx_path.name}: frames {f_start}..{f_end} ({len(matched_bones)} bones)")
+    if probe is not None:
+        print(
+            f"Keyed '{clip_name}': worst arms inside {keyed_worst['all'][0]:.4f} at frame {keyed_worst['all'][1]}, "
+            f"head {keyed_worst['Head'][0]:.4f} at frame {keyed_worst['Head'][1]}"
+        )
     return dst_action
 
 
@@ -1715,6 +1853,142 @@ def decimate_bake(
     print(f"DECIMATED {out_glb} triangles={tris} pages={sizes}")
 
 
+def glb_json(path: Path) -> dict:
+    """Read the JSON chunk of a binary glTF."""
+    import struct
+
+    data = Path(path).read_bytes()
+    if data[:4] != b"glTF":
+        raise ValueError(f"{path} is not a binary glTF")
+    length = struct.unpack("<I", data[12:16])[0]
+    return json.loads(data[20 : 20 + length])
+
+
+def joint_rests(gltf: dict) -> dict[str, tuple[list[float], list[float]]]:
+    """Local rest (translation, rotation xyzw) of every skin joint, by node name."""
+    nodes = gltf.get("nodes", [])
+    out: dict[str, tuple[list[float], list[float]]] = {}
+    for skin in gltf.get("skins", []):
+        for j in skin["joints"]:
+            n = nodes[j]
+            out[n.get("name", str(j))] = (list(n.get("translation", [0.0, 0.0, 0.0])), list(n.get("rotation", [0.0, 0.0, 0.0, 1.0])))
+    return out
+
+
+def rest_mismatches(src: dict, lib: dict, pos_tol: float = 1e-4, rot_tol_deg: float = 0.05) -> list[str]:
+    """Joints whose local rest differs between a shipped rig and a clip library built for it.
+
+    Engines store clip keys as local bone poses, so a library only plays true on a skeleton
+    whose every joint has the same local rest; any drift here shows up as a bent pose in game.
+    """
+    bad: list[str] = []
+    a, b = joint_rests(src), joint_rests(lib)
+    for name, (t, r) in a.items():
+        if name not in b:
+            bad.append(f"{name}: missing from library")
+            continue
+        t2, r2 = b[name]
+        dpos = max(abs(x - y) for x, y in zip(t, t2))
+        dot = min(1.0, abs(sum(x * y for x, y in zip(r, r2))))
+        drot = math.degrees(2.0 * math.acos(dot))
+        if dpos > pos_tol or drot > rot_tol_deg:
+            bad.append(f"{name}: pos {dpos:.5f} m, rot {drot:.3f} deg")
+    return bad
+
+
+def prep_anim_library(
+    name: str,
+    src_glb: Path,
+    out_glb: Path,
+    clips: list[tuple[str, Path]],
+    lock_xy_root: bool = True,
+    clearance_push: bool = True,
+    verify_clearance: bool = True,
+    max_limb_share: float = measure_limb_clearance.MAX_SHARE,
+    stub_ratio: float = 0.02,
+) -> None:
+    """Retarget Mixamo clips onto an already-shipped rigged GLB and export them as a clip library.
+
+    The rig is imported as shipped (no scaling, turning or decimation before retargeting), so every
+    clip is keyed against the game's own rest pose and plays on its skeleton unchanged. The body
+    is cut to a textureless stub that keeps its skin, so engines still import a skeleton; the
+    clearance check runs on a full-body copy first. Fails when any joint's rest drifted.
+    """
+    import bpy
+
+    print(f"\n=== PREP ANIM LIBRARY: {name} ({len(clips)} clips) ===")
+    _clear_scene()
+    _import_model(src_glb)
+    for o in list(bpy.data.objects):
+        if o.type == "MESH" and "icosphere" in o.name.lower():
+            bpy.data.objects.remove(o, do_unlink=True)
+    arms = [o for o in bpy.data.objects if o.type == "ARMATURE"]
+    if not arms:
+        raise RuntimeError(f"Expected an armature in {src_glb}")
+    arm = arms[0]
+    skinned = [
+        o for o in bpy.data.objects
+        if o.type == "MESH" and any(m.type == "ARMATURE" and m.object == arm for m in o.modifiers)
+    ]
+    if not skinned:
+        raise RuntimeError(f"Expected a skinned mesh in {src_glb}")
+    mesh_obj = max(skinned, key=lambda o: len(o.data.polygons))
+    for o in list(bpy.data.objects):
+        if o.type == "MESH" and o is not mesh_obj:
+            bpy.data.objects.remove(o, do_unlink=True)
+    if arm.animation_data is not None:
+        arm.animation_data.action = None
+        for track in list(arm.animation_data.nla_tracks):
+            arm.animation_data.nla_tracks.remove(track)
+    for action in list(bpy.data.actions):
+        bpy.data.actions.remove(action, do_unlink=True)
+    for slot in mesh_obj.material_slots:
+        slot.material = None
+    mesh_obj.data.materials.clear()
+
+    bpy.context.scene.render.fps = 30
+    probe = measure_limb_clearance.LimbProbe(mesh_obj, arm) if clearance_push else None
+    for clip_name, fbx_path in clips:
+        retarget_mixamo_clip(arm, fbx_path, clip_name, lock_xy_root=lock_xy_root, probe=probe)
+    for pb in arm.pose.bones:
+        pb.location = (0.0, 0.0, 0.0)
+        pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+        pb.scale = (1.0, 1.0, 1.0)
+    bpy.context.view_layer.update()
+
+    def export(path: Path) -> None:
+        bpy.ops.export_scene.gltf(
+            filepath=str(path),
+            export_format="GLB",
+            export_yup=True,
+            export_animations=True,
+            export_nla_strips=True,
+            export_nla_strips_merged_animation_name="",
+            export_materials="NONE",
+            export_texcoords=False,
+            export_normals=True,
+            export_skins=True,
+        )
+
+    out_glb.parent.mkdir(parents=True, exist_ok=True)
+    dec = mesh_obj.modifiers.new("stub", "DECIMATE")
+    dec.ratio = stub_ratio
+    bpy.context.view_layer.objects.active = mesh_obj
+    while mesh_obj.modifiers[0].name != "stub":
+        bpy.ops.object.modifier_move_up(modifier="stub")
+    bpy.ops.object.modifier_apply(modifier="stub")
+    export(out_glb)
+    print(f"Exported {out_glb} ({out_glb.stat().st_size / 1024:.0f} KB, stub {len(mesh_obj.data.polygons)} faces)")
+    fps = int(round(bpy.context.scene.render.fps / bpy.context.scene.render.fps_base))
+    if verify_clearance and measure_limb_clearance.measure_glb(str(out_glb), max_limb_share, fps=fps, body=str(src_glb)) != 0:
+        raise RuntimeError(f"{out_glb}: arms or head sink into the body, see LIMB lines above")
+
+    drift = rest_mismatches(glb_json(src_glb), glb_json(out_glb))
+    if drift:
+        raise RuntimeError(f"{out_glb}: rest pose differs from {src_glb.name}: " + "; ".join(drift[:8]))
+    print(f"REST MATCH {out_glb.name}: {len(joint_rests(glb_json(out_glb)))} joints equal {src_glb.name}")
+
+
 def run_batch(manifest_path: Path, only: set[str] | None = None) -> None:
     """Execute a per-repo JSON manifest describing characters, props, and/or bake targets."""
     manifest = json.loads(manifest_path.read_text())
@@ -1768,6 +2042,21 @@ def run_batch(manifest_path: Path, only: set[str] | None = None) -> None:
             cavity_map=bool(entry.get("cavity_map", False)),
         )
 
+    for entry in manifest.get("anim_libraries", []):
+        key = entry.get("id", entry["name"])
+        if only and key not in only and entry["name"] not in only:
+            continue
+        prep_anim_library(
+            name=entry["name"],
+            src_glb=resolve_path(entry["src"], base),
+            out_glb=resolve_path(entry["out"], base),
+            clips=[(c["name"], resolve_path(c["fbx"], anim_dir)) for c in entry["clips"]],
+            lock_xy_root=bool(entry.get("lock_xy_root", True)),
+            clearance_push=bool(entry.get("clearance_push", True)),
+            verify_clearance=bool(entry.get("verify_clearance", True)),
+            max_limb_share=float(entry.get("max_limb_share", measure_limb_clearance.MAX_SHARE)),
+        )
+
     for entry in manifest.get("bakes", []):
         key = entry.get("id", entry["name"])
         if only and key not in only and entry["name"] not in only:
@@ -1800,6 +2089,32 @@ def run_self_tests() -> None:
 
     sp = smooth_peaks([0.0, 0.0, 10.0, 0.0, 0.0], hold=1, blur=1)
     assert sp[2] == 10.0 and sp[1] > 5.0 and sp[3] > 5.0, sp
+
+    def axis_q(axis, deg):
+        a = np.asarray(axis, dtype=np.float64) / np.linalg.norm(axis)
+        h = math.radians(deg) * 0.5
+        return np.concatenate([[math.cos(h)], a * math.sin(h)])
+
+    rest = {"chest": axis_q([0, 0, 1], 10.0), "neck": axis_q([1, 0, 0], 20.0), "head": axis_q([0, 1, 0], 5.0)}
+    rest["neck"] = quat_mul(rest["chest"], rest["neck"])
+    rest["head"] = quat_mul(rest["neck"], rest["head"])
+    parents = {"neck": "chest", "head": "neck"}
+    bent = {"chest": axis_q([0, 1, 0], 30.0)}
+    bent["neck"] = quat_mul(quat_mul(bent["chest"], quat_mul(quat_inv(rest["chest"]), rest["neck"])), axis_q([1, 0, 0], 40.0))
+    bent["head"] = quat_mul(quat_mul(bent["neck"], quat_mul(quat_inv(rest["neck"]), rest["head"])), axis_q([0, 0, 1], -25.0))
+
+    def same(a, b):
+        return abs(abs(float(a @ b)) - 1.0) < 1e-9
+
+    kept = straightened(bent, rest, parents, ["neck", "head"], 0.0)
+    assert same(kept["neck"], bent["neck"]) and same(kept["head"], bent["head"]), "s=0 must keep the pose"
+    full = straightened(bent, rest, parents, ["neck", "head"], 1.0)
+    for bn in ("neck", "head"):
+        rel = quat_mul(quat_inv(full[parents[bn]] if parents[bn] in full else bent[parents[bn]]), full[bn])
+        assert same(rel, quat_mul(quat_inv(rest[parents[bn]]), rest[bn])), f"s=1 must restore {bn}'s rest relation"
+    half = straightened(bent, rest, parents, ["neck"], 0.5)
+    dev = quat_mul(quat_inv(quat_mul(quat_inv(rest["chest"]), rest["neck"])), quat_mul(quat_inv(bent["chest"]), half["neck"]))
+    assert abs(2.0 * math.degrees(math.acos(min(1.0, abs(float(dev[0]))))) - 20.0) < 1e-6, "s=0.5 must halve the bend"
 
     rng = np.random.default_rng(3)
     for _ in range(20):
@@ -1859,6 +2174,15 @@ def run_self_tests() -> None:
     px, reg, facing = parse_region_page("1024:0.60,0.78,0.11,1:+x")
     assert px == 1024 and reg == [0.60, 0.78, 0.11, 1.0] and facing == "+x"
     assert parse_clip_arg("idle=foo/Idle.fbx") == ("idle", Path("foo/Idle.fbx"))
+    rig = {"nodes": [{"name": "Hips", "translation": [0.0, 1.0, 0.0]}, {"name": "Spine", "rotation": [0.0, 0.0, 0.0, 1.0]}],
+           "skins": [{"joints": [0, 1]}]}
+    assert rest_mismatches(rig, json.loads(json.dumps(rig))) == []
+    bent = json.loads(json.dumps(rig))
+    bent["nodes"][1]["rotation"] = [0.0, 0.0, math.sin(math.radians(1.0)), math.cos(math.radians(1.0))]
+    assert rest_mismatches(rig, bent) == ["Spine: pos 0.00000 m, rot 2.000 deg"], rest_mismatches(rig, bent)
+    bent["skins"][0]["joints"] = [0]
+    assert rest_mismatches(rig, bent) == ["Spine: missing from library"]
+
     print("mesh_prep.py self-tests PASS")
 
 
@@ -1918,6 +2242,15 @@ def main(argv: list[str] | None = None) -> int:
     p_bd.add_argument("--size", type=int, default=4096)
     p_bd.add_argument("--exclude-bones", default="", help="Comma list of bone name fragments to keep flat (e.g. Hand)")
 
+    p_lib = sub.add_parser("anim-library", help="Retarget Mixamo clips onto a shipped rig and export a clip-library GLB")
+    p_lib.add_argument("--name", default="clips")
+    p_lib.add_argument("--src", type=Path, required=True)
+    p_lib.add_argument("--out", type=Path, required=True)
+    p_lib.add_argument("--clip", action="append", default=[], help="Mixamo clip as NAME=PATH.fbx (repeatable)")
+    p_lib.add_argument("--free-xy-root", action="store_true", help="Keep full XY root translation instead of dampening")
+    p_lib.add_argument("--no-clearance-push", action="store_true")
+    p_lib.add_argument("--no-verify-clearance", action="store_true")
+
     p_batch = sub.add_parser("batch", help="Run a per-repo JSON prep manifest")
     p_batch.add_argument("manifest", type=Path)
     p_batch.add_argument("targets", nargs="*", help="Optional asset ids/names to run (default: all)")
@@ -1974,6 +2307,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "bake-detail":
         bake_detail_file(args.low, args.high, args.out_prefix, args.size,
                          tuple(b for b in args.exclude_bones.split(",") if b))
+        return 0
+    if args.cmd == "anim-library":
+        prep_anim_library(
+            name=args.name,
+            src_glb=args.src,
+            out_glb=args.out,
+            clips=[parse_clip_arg(c) for c in args.clip],
+            lock_xy_root=not args.free_xy_root,
+            clearance_push=not args.no_clearance_push,
+            verify_clearance=not args.no_verify_clearance,
+        )
         return 0
     if args.cmd == "batch":
         run_batch(args.manifest, only=set(args.targets) if args.targets else None)

@@ -23,7 +23,7 @@ skills_dir = "skills"
 skills     = "*"
 enabled    = true
 
-# Used by Antigravity (via T3 Code) and Gemini CLI.
+# Used by Antigravity: the app, T3 Code, and the `agy` CLI all read ~/.gemini/config.
 # The differing directory depth (~/.gemini/config/skills is one level deeper
 # than Claude/Codex) is handled by the computed relative prefix, not a special case.
 [gemini]

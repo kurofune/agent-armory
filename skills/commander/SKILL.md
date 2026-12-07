@@ -26,7 +26,7 @@ Match every non-trivial engineering task to a playbook below and read `~/.agents
 Cross-model skills (`review-loop`, `council`, `arena`, `interrogate`, `show-me-your-work`) and fan-out skills (`swarm`) never hardcode stale model slugs or rely on a static config file:
 
 - **In T3 Code (`delegate_task` available):** Call `orchestrator_capabilities` once per thread to resolve available providers and models. Use `delegate_task` (`mode: "async"`, `role: "review"` for read-only reviews, `isolation: "worktree"` for isolated edits). Start a fresh `delegate_task` for each review round — never reuse `t3_thread_send`.
-- **Outside T3 Code (Ghostty / Herdr / CLI):** Use the harness's native subagent tool for same-provider workers (`swarm`, `no-comments`). For cross-family calls, run installed headless CLIs on `PATH` (`codex exec`, `claude -p`, `gemini -p`) in parallel subprocesses — never split Herdr panes unless explicitly asked. Put isolated worktrees under `/tmp/<repo>-<slug>/` and remove them on exit.
+- **Outside T3 Code (Ghostty / Herdr / CLI):** Use the harness's native subagent tool for same-provider workers (`swarm`, `no-comments`). For cross-family calls, run installed headless CLIs on `PATH` (`codex exec`, `claude -p`, `agy -p`) in parallel subprocesses — never split Herdr panes unless explicitly asked. Put isolated worktrees under `/tmp/<repo>-<slug>/` and remove them on exit.
 - **Single-provider fallback:** If only one provider is reachable or authenticated, do not dead-end. Run a fresh-context same-family reviewer and label the result `same-family fallback`.
 
 ## Playbooks

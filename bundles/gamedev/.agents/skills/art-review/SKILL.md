@@ -5,9 +5,10 @@ description: Run blind cross-model art review (stage 7 of asset-pipeline) on a s
 
 # Art review
 
-Stage 7 of `asset-pipeline`. Enter only after stages 0–6 are complete (locked plate, targets, the user's glance on the
-slice, green machine gate, and a written gap with no blocker). An asset reaches the user only after both the machine gate
-and this review pass. Only the user approves an asset; never write an approval record yourself.
+Stage 7 of `asset-pipeline`, run on the build the user picked before final approval. Enter after stages 0–6 are complete
+(locked plate, targets, green machine gate, and a written gap with no blocker). Final approval (`ready`) requires both
+the machine gate and this review to pass; WIP previews during the inner loop do not. Only the user approves an asset; never
+write an approval record yourself.
 
 **The plate is the bar.** Judge every build against its locked plate, never against a previous round or score. Where a
 plate shows a subject, the plate outranks general style words.
@@ -34,14 +35,17 @@ Read the repo's art profile (`docs/asset-pipeline.md`) for commands, paths, deci
 3. **Blind reviewers in parallel.** Dispatch fresh, read-only tasks from different model families that never saw the
    build, using the deciding seats named in the profile (default: `claudeAgent` `claude-fable-5-2` effort `high`, and
    `codex` `gpt-6.2-astra` reasoningEffort `high`; a fresh task of the builder's own model may sit in its family's seat,
-   or the profile's substitute may take it). Advisory seats (e.g. `gemini-4-neon`, `claude-sonnet-5-5`, `gpt-6.2-sol`)
-   sit during calibration, splits, or blind rankings: recorded and voided by canaries, deciding only when named as
-   deciding seats in the profile.
+   or a substitute of the seat's own family may take it, e.g. `claude-opus-5-5` for Fable, `gpt-6.2-sol` for Astra).
+   The repo's `art/reviews/rubric.json` holds the seat names. Advisory seats (e.g. `gemini-4-neon`,
+   `claude-sonnet-5-5`) sit during calibration, splits, or blind rankings: recorded and voided by canaries, never
+   deciding.
    - Prompt each reviewer with only:
      `"Read <packet folder>/prompt.md and follow it. Read only files in <packet folder>. Answer with only the JSON it asks for."`
    - Never disclose asset IDs, build routes, prior verdicts, or which code is a canary.
 4. **Record.** Save each JSON response. Reject malformed or off-rubric answers and re-run that seat with a fresh task.
-   Void any reviewer that passes a canary. Write and commit one round file per asset where the profile stores reviews.
+   Void any reviewer that passes a canary. A round passes only on a valid vote from every deciding seat: with a seat
+   void or empty the tool records `invalid`, so replace that seat and run a fresh packet. Write and commit one round
+   file per asset where the profile stores reviews.
 5. **Loop or hand off.**
    - **Blocked:** follow `asset-pipeline` ("Briefing a builder"): a settled decision or stage-1 target outranks a
      finding, the verdicts go word for word to the subject's builder (a fresh one only under its handoff conditions),
@@ -68,7 +72,8 @@ again.
 
 Hooked game repos symlink `.agents/skills/art-review/scripts/review.py` (pure Python stdlib, `uv run`-ready). Keep the
 game's rubric, seats, and paths in a per-repo `art/reviews/rubric.json` (`game`, `style`, `sheets_description`, `first`,
-`lines`, `reviewers`, `substitutes`, `advisors`, optional `prompt_template`), then run:
+`lines`, `reviewers`, `substitutes` (each mapped to the seat of its own model family), `advisors`, optional
+`prompt_template`), then run:
 
 - **Assemble blind packet (directory captures):** `uv run .agents/skills/art-review/scripts/review.py packet --rubric art/reviews/rubric.json --candidate <id>=<sheets-dir> [--subject <ref-dir>] [--settled <settled.md>] [--canary]`
 - **Assemble blind packet (engine sheets hook):** pass `--sheets-cmd "<cmd with {asset} {out} {title} {ref_from}>" --asset <id>` (or import `create_packet` / `record_round` directly from a thin repo wrapper).

@@ -15,8 +15,8 @@ This repository includes third-party skills and adapts ideas from open-source pr
 | `skills/playwright-cli` | [microsoft/playwright-cli](https://github.com/microsoft/playwright-cli) | Apache-2.0 |
 | `skills/grilling`, `skills/research`, `skills/teach`, `skills/writing-for-agents` | [mattpocock/skills](https://github.com/mattpocock/skills) | MIT (notice below) |
 | `skills/herdr` | [ogulcancelik/herdr](https://github.com/ogulcancelik/herdr) | Apache-2.0 |
-| `bundles/gamedev`: `music`, `sound-effects`, `speech-to-text`, `text-to-speech`, `voice-changer` | [elevenlabs/skills](https://github.com/elevenlabs/skills) | MIT (notice below) |
-| `bundles/gamedev`: `runpod`, `runpodctl`, and every `runpod-*` skill | [runpod/runpod-plugins-official](https://github.com/runpod/runpod-plugins-official) | Apache-2.0 |
+| `bundles/elevenlabs`: `music`, `sound-effects`, `speech-to-text`, `text-to-speech`, `voice-changer` | [elevenlabs/skills](https://github.com/elevenlabs/skills) | MIT (notice below) |
+| `bundles/runpod`: `runpod`, `runpodctl`, and every `runpod-*` skill | [runpod/runpod-plugins-official](https://github.com/runpod/runpod-plugins-official) | Apache-2.0 |
 
 The full text of the Apache License 2.0 is in `skills/frontend-design/LICENSE.txt`.
 

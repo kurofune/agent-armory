@@ -23,7 +23,7 @@ Run `git status --short`. Do not stash or include unrelated edits. Compute one b
 Pick a strong model from a **different provider family** than your own:
 
 - **In T3 Code (`delegate_task` available):** call `orchestrator_capabilities` once per thread, choose an available cross-family model (e.g., Codex `gpt-6.2-sol` / `gpt-6.2-astra` when running on Claude/Gemini, or Claude Opus/Fable when running on Codex), and start a fresh `delegate_task` (`role: "review"`, `mode: "async"`, new `clientRequestId` per round). Never reuse `t3_thread_send` for review rounds.
-- **Outside T3 Code (Ghostty / Herdr / CLI):** run an installed cross-family headless CLI on `PATH` (`codex exec`, `claude -p`, or `gemini -p`) in a subprocess (never split Herdr panes unasked).
+- **Outside T3 Code (Ghostty / Herdr / CLI):** run an installed cross-family headless CLI on `PATH` (`codex exec`, `claude -p`, or `agy -p`) in a subprocess (never split Herdr panes unasked).
 - **Single-provider fallback:** if no second provider is available or authenticated, do not dead-end — spawn a fresh-context same-family reviewer (native subagent or headless CLI) and label the report `same-family fallback`.
 
 Do not edit scoped files while the reviewer runs. Pass this Round 1 brief (no parent history is inherited):

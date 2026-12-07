@@ -69,6 +69,18 @@ def test_app_state_outside_the_surface_is_ignored(home: Path) -> None:
     assert _audit(home) == []
 
 
+def test_a_global_antigravity_hooks_file_outside_the_store_is_flagged(home: Path) -> None:
+    (home / ".gemini/config/rules").mkdir(parents=True)
+    (home / ".gemini/config/hooks.json").write_text("{}\n")
+    (home / ".gemini/config/rules/style.md").write_text("x\n")
+    (home / ".gemini/config/mcp_config.json").write_text("{}\n")
+
+    assert _audit(home) == [
+        "unmanaged: ~/.gemini/config/hooks.json (move it into the store and link it, or list its owner)",
+        "unmanaged: ~/.gemini/config/rules/style.md (move it into the store and link it, or list its owner)",
+    ]
+
+
 def test_skill_in_skills_and_a_bundle_is_a_duplicate(home: Path) -> None:
     (home / ".agents/bundles/gamedev/.agents/skills/grilling").mkdir(parents=True)
     (home / ".agents/bundles/gamedev/.agents/skills/runpod").mkdir(parents=True)

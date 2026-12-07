@@ -18,6 +18,11 @@ the game's moving light rather than the reference's studio light. Judge what the
 construction** (silhouette, proportions, planes, overlaps, gaps, motion) and its **material** (base colours, roughness,
 surface response). Shading painted or baked into the surface texture itself is a surface fault.
 
+**Diagnostic diff tiles (when present).** Boards built with `--diff` append three fixed-scale panels: `EDGES` (cyan =
+reference only, red = candidate only, white = overlap), `LUMA dL*` (fixed ±30 L\* diverging map with bottom histogram),
+and `CHROMA dab` (fixed 0–30 chromaticity shift; a uniform colour wash reads as a flat tint). Use them alongside the
+unmodified renders to spot silhouette drift or colour cast.
+
 {SETTLED}
 
 ## First: {FIRST_QUESTION}

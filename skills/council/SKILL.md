@@ -16,7 +16,7 @@ Fix known issues and run relevant checks first so the council reviews current wo
 Pick one strong model from each distinct provider (e.g. Claude Opus/Fable, GPT Sol/Astra, Gemini Neon/Pro) at high effort — honoring any specific models the user named:
 
 - **In T3 Code:** call `orchestrator_capabilities` once per thread, then launch one parallel `delegate_task` per model (`role: "review"`, `mode: "async"`).
-- **Outside T3 Code (Ghostty / Herdr / CLI):** run available headless CLIs on `PATH` (`claude -p`, `codex exec`, `gemini -p`) in parallel subprocesses (never split Herdr panes unasked).
+- **Outside T3 Code (Ghostty / Herdr / CLI):** run available headless CLIs on `PATH` (`claude -p`, `codex exec`, `agy -p`) in parallel subprocesses (never split Herdr panes unasked).
 - **Missing-provider fallback:** if fewer than three distinct providers are available/authenticated, run all reachable distinct providers (adding a fresh-context same-family seat if only one provider exists) and explicitly report the missing seat(s) rather than silently substituting.
 
 Include `Read ~/.agents/skills/commander/worker.md before anything else.` as line 1 of each brief, along with the full scope, intent, check results, and instructions to return concrete findings and (for code reviews) a score out of 10.

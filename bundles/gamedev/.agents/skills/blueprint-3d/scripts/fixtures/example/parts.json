@@ -1,0 +1,79 @@
+{
+  "name": "Example Arch Gate (neutral blueprint-3d fixture)",
+  "version": "v1",
+  "units": "metres",
+  "root": "EXAMPLE_GATE",
+  "axis": "Z",
+  "origin_height": 0.0,
+  "ground_levels": [0.0],
+  "tolerance": 0.01,
+  "bounds": {
+    "min": [-2.5, -1.0, 0.0],
+    "max": [2.5, 1.0, 4.2]
+  },
+  "clearances": {
+    "gate_passage": {
+      "what": "Walkable doorway opening between piers under the arch",
+      "min": [-0.95, -0.75, 0.25],
+      "max": [0.95, 0.75, 2.35]
+    }
+  },
+  "sockets": {
+    "socket_keystone_emblem": {
+      "what": "Mount point on the front face of the arch crown",
+      "position": [0.0, -0.50, 3.60],
+      "rotation_deg": [0.0, 0.0, 0.0],
+      "host_section": "20_arch",
+      "accepts": "emblem_prop",
+      "tolerance": 0.06
+    },
+    "socket_threshold_center": {
+      "what": "Floor stand point centered on the threshold deck",
+      "position": [0.0, 0.0, 0.20],
+      "rotation_deg": [0.0, 0.0, 0.0],
+      "host_section": "10_base",
+      "accepts": "character_stand",
+      "tolerance": 0.05
+    }
+  },
+  "materials": {
+    "base_stone": {
+      "base_color": [0.58, 0.58, 0.56],
+      "roughness": 0.85,
+      "metallic": 0.02
+    },
+    "arch_trim": {
+      "base_color": [0.72, 0.70, 0.66],
+      "roughness": 0.78,
+      "metallic": 0.04
+    }
+  },
+  "parts": {
+    "10_base": {
+      "what": "Grounded threshold slab and flanking stone piers",
+      "envelope": {
+        "min": [-2.2, -0.6, 0.0],
+        "max": [2.2, 0.6, 2.4]
+      },
+      "triangle_budget": 1200,
+      "items": [
+        { "id": "threshold_slab" },
+        { "id": "flanking_piers" }
+      ]
+    },
+    "20_arch": {
+      "what": "Curved voussoir arch and crowning lintel spanning the two piers",
+      "attaches_to": ["10_base"],
+      "cutaway": true,
+      "envelope": {
+        "min": [-2.2, -0.55, 2.35],
+        "max": [2.2, 0.55, 4.0]
+      },
+      "triangle_budget": 1800,
+      "items": [
+        { "id": "voussoir_arch" },
+        { "id": "crown_cornice" }
+      ]
+    }
+  }
+}

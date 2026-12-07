@@ -36,7 +36,7 @@ Browse all **9 playbooks**, **28 skills**, **24 principles**, and the interactiv
 | **Commander** ([`skills/commander/`](skills/commander/SKILL.md)) | Task router that dispatches engineering work to **9 playbooks** (`bug-fix`, `feature`, `refactoring`, `investigation`, `perf`, `prototype`, `multi-phase-plan`, `figure-it-out`, `ship`) | Automatic pointer in `AGENTS.md`; playbooks load on demand |
 | **28 global skills** ([`skills/`](skills/)) | Standout workflows: `council` (multi-model review), `review-loop`, `full-send`, `full-stop`, `grilling`, `handoff`, `blast-radius`, `arena`, `no-comments`, `playwright-cli`, `frontend-design` | Symlinked into every enabled harness in [`harnesses.toml`](harnesses.toml) |
 | **24 principles** ([`principles/`](principles/INDEX.md)) | Focused engineering notes + TypeScript guide cited directly by playbooks (`prove-it-works`, `root-cause-fixes`, `model-the-domain`, `separate-before-serializing-shared-state`, …) | Plain markdown; zero idle prompt cost until referenced |
-| **Opt-in bundles** ([`bundles/`](bundles/README.md)) | Domain kits attached per repo so they never bloat everyday sessions. Ships with **`gamedev`**: 3D/2D `asset-pipeline`, blind `art-review`, Tripo, ElevenLabs audio, Runpod, `fal-ai` MCP | Opt-in per project via `armory bundle gamedev` |
+| **Opt-in bundles** ([`bundles/`](bundles/README.md)) | Domain kits attached per repo so they never bloat everyday sessions. Ships with **`gamedev`** (3D/2D `asset-pipeline`, blind `art-review`, `blueprint-3d`, Tripo), **`elevenlabs`** (audio skills), **`fal`** (the `fal-ai` MCP server) and **`runpod`** (GPU and serverless skills) | Opt-in per project via `armory bundle <name>` |
 
 ---
 
@@ -62,6 +62,7 @@ git clone https://github.com/kurofune/agent-armory.git ~/.agents
 |---|---|
 | `armory diff` / `armory apply` | Preview and deploy edits made inside `~/.agents` |
 | `armory bundle gamedev` | Attach a repo-scoped skill + MCP bundle to the current git repo |
+| `armory unbundle fal` | Take a bundle's skill links and MCP servers out of the current git repo |
 | `armory update` | Update global skills, bundle skills, Homebrew, and global npm (commits nothing) |
 | `armory test` | Run the full pytest suite covering bootstrap, apply, bundles, and publish |
 | `armory secrets-gui enable` | *(macOS, opt-in)* Install LaunchAgent so GUI apps inherit `~/.config/agents/secrets.env` |
@@ -77,7 +78,7 @@ git clone https://github.com/kurofune/agent-armory.git ~/.agents
 | `skills/` · `.skill-lock.json` | 28 global skills + Commander router and 9 playbooks |
 | `principles/` | 24 engineering principles + 1 TypeScript note |
 | `bundles/` | Repo-scoped opt-in skill & MCP bundles ([`bundles/README.md`](bundles/README.md)) |
-| `harness/` | Per-harness hooks, statusline, output styles, Codex rules, opt-in macOS secrets template |
+| `harness/` | Per-harness hooks, statusline, output styles, Codex rules, the global `bd prime` template, opt-in macOS secrets template |
 | `home/` | `chezmoi` source root (`.chezmoiroot`) deploying settings, symlinks, and bootstrap scripts |
 | `bin/` | CLI wrappers linked into `~/.local/bin` (`armory`, `bd`, `bd-adopt`) |
 | `scripts/` | `bootstrap.sh`, skill updaters, audits, `publish.py`, and pytest suites |

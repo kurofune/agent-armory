@@ -4,7 +4,7 @@ Every other suite here stubs chezmoi, so nothing checked the store's central
 claim — clone it, run bootstrap, done. That claim rested on one hand-run
 recorded in README.md. This makes it repeatable.
 
-What is real: chezmoi, python3, the store's own tree, all four .chezmoiscripts,
+What is real: chezmoi, python3, the store's own tree, all five .chezmoiscripts,
 and bootstrap.sh itself. What is stubbed: `brew` and `claude`, the two commands
 that would reach outside the sandbox. The store is copied without .git.
 
@@ -205,6 +205,31 @@ def test_settings_json_is_copied_not_linked(applied: Applied):
     settings = applied.home / ".claude" / "settings.json"
     assert settings.is_file()
     assert not settings.is_symlink()
+
+
+def test_the_bd_prime_template_is_linked_where_bd_reads_it(applied: Applied):
+    config = "Library/Application Support" if sys.platform == "darwin" else ".config"
+    link = applied.home / config / "beads/PRIME.md"
+    assert link.is_symlink(), f"{link} is not a symlink"
+    assert not os.readlink(link).startswith("/"), os.readlink(link)
+    assert link.resolve() == (applied.store / "harness/beads/PRIME.md").resolve()
+
+
+def test_a_hand_written_global_prime_template_is_kept_aside(tmp_path: Path):
+    home = tmp_path / "home"
+    template = home / ".agents/harness/beads/PRIME.md"
+    template.parent.mkdir(parents=True)
+    template.write_text("# Store\n")
+    config = home / ("Library/Application Support" if sys.platform == "darwin" else ".config") / "beads"
+    config.mkdir(parents=True)
+    (config / "PRIME.md").write_text("# Mine\n")
+
+    script = SOURCE / ".chezmoiscripts/run_after_25-link-beads-prime.sh"
+    for _ in range(2):
+        subprocess.run([str(script)], env={"HOME": str(home), "PATH": os.environ["PATH"]}, check=True, capture_output=True)
+
+    assert (config / "PRIME.md.before-armory").read_text() == "# Mine\n"
+    assert (config / "PRIME.md").read_text() == "# Store\n"
 
 
 # ------------------------------------------------------ the run_once scripts

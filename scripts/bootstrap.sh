@@ -303,12 +303,13 @@ cat <<'EOF'
 
   1. Claude Code login            `claude` and sign in
   2. Codex auth                   ~/.codex/auth.json (sign in via the Codex app)
-  3. GitHub credentials           needed BEFORE cloning private repos
-  4. Chrome extension permissions per-site, granted in the extension UI
-  5. Herdr                        install separately; the SessionStart hook is
+  3. Antigravity CLI login        `agy` and sign in
+  4. GitHub credentials           needed BEFORE cloning private repos
+  5. Chrome extension permissions per-site, granted in the extension UI
+  6. Herdr                        install separately; the SessionStart hook is
                                   guarded, so its absence is not an error
-  6. Homebrew                     https://brew.sh
-  7. GUI secrets (optional, Mac)  run `armory secrets-gui enable` if Dock-launched
+  7. Homebrew                     https://brew.sh
+  8. GUI secrets (optional, Mac)  run `armory secrets-gui enable` if Dock-launched
                                   apps should read ~/.config/agents/secrets.env
 
 Then open a fresh Claude Code session and confirm: the statusline renders, and
