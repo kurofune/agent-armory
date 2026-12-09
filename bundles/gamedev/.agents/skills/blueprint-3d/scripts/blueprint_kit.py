@@ -290,9 +290,13 @@ class BlueprintKit:
         if name in self._mats:
             return self._mats[name]
         materials_cfg = self.P.get("materials") or {}
-        if name not in materials_cfg:
-            raise KeyError(f"Unknown material '{name}' (declared: {sorted(materials_cfg.keys())})")
-        spec = materials_cfg[name] or {}
+        papers = self.P.get("papers") or {}
+        if name in papers:
+            spec = {"base_color": papers[name]["base_color"], "roughness": 0.9, "metallic": 0.0}
+        elif name in materials_cfg:
+            spec = materials_cfg[name] or {}
+        else:
+            raise KeyError(f"Unknown material '{name}' (declared: {sorted(materials_cfg.keys() | papers.keys())})")
         m = bpy.data.materials.new(name)
         m.use_nodes = True
         nt = m.node_tree
@@ -418,11 +422,10 @@ class BlueprintKit:
         bm.free()
         if trim_band:
             self.apply_trim_uv(me, trim_band)
-            me.materials.append(self.trim_mat())
-        else:
-            if not preserve_uvs or len(me.uv_layers) == 0:
-                self.apply_world_box_uv(me, scale=uv_scale, uv_offset=uv_offset)
-            me.materials.append(self.mat(mat_name))
+        elif not preserve_uvs or len(me.uv_layers) == 0:
+            self.apply_world_box_uv(me, scale=uv_scale, uv_offset=uv_offset)
+        if "papers" not in self.P:
+            me.materials.append(self.trim_mat() if trim_band else self.mat(mat_name))
         if smooth_angle_deg > 0:
             for poly in me.polygons:
                 poly.use_smooth = True
@@ -956,15 +959,12 @@ class BlueprintKit:
         col.objects.link(ob)
         me = ob.data
         if trim_band:
-            me.materials.clear()
             self.apply_trim_uv(me, trim_band)
-            me.materials.append(self.trim_mat())
-        else:
-            if not preserve_uvs or len(me.uv_layers) == 0:
-                self.apply_world_box_uv(me, scale=uv_scale)
-            if not preserve_materials and mat_name is not None:
-                me.materials.clear()
-                me.materials.append(self.mat(mat_name))
+        elif not preserve_uvs or len(me.uv_layers) == 0:
+            self.apply_world_box_uv(me, scale=uv_scale)
+        if "papers" not in self.P and (trim_band or (not preserve_materials and mat_name is not None)):
+            me.materials.clear()
+            me.materials.append(self.trim_mat() if trim_band else self.mat(mat_name))
         if smooth_angle_deg > 0:
             for poly in me.polygons:
                 poly.use_smooth = True

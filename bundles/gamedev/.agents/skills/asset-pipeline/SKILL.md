@@ -123,6 +123,11 @@ reviewers' verdicts verbatim; look words come only from those and from a write-b
    - **Generator rule (provisional):** a plate for anything a generator builds (a family, terrain, water, foliage) must
      show a construction rule the specialist briefs can name and that holds across the whole subject. If they cannot name
      one, regenerate the plate before anyone builds.
+   - **Measured plates:** a plate that a build reads positions from (a `blueprint-3d` blueprint, a plate projection,
+     stage-1 ratios) shows one subject, drawn with no perspective, filling the frame: choose the canvas shape that fits
+     the subject and ask for its longer side to span at least 90% of the canvas, on one flat backdrop colour that
+     contrasts with every surface of the subject. Write all three into the image brief. A corner is read to about one
+     pixel, so the subject's size in pixels sets the accuracy of everything measured from it.
    - *Done when:* the plate, any motion clip + frame strip, both reconciled specialist briefs in its README, any
      on-demand companions, and any settled creative forks in `settled.md` are committed.
 

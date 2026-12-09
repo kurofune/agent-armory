@@ -1,6 +1,6 @@
 # Global Agent Rules
 
-Claude, Codex, and Gemini/Antigravity load this file; edit it in `~/.agents`.
+Claude, Codex, and Antigravity load this file and all skills from `~/.agents`; edit global rules, playbooks, skills, and principles in `~/.agents`.
 
 Commander (`~/.agents/skills/commander/SKILL.md`): read and follow the matching playbook for any non-trivial engineering task — bug fix, feature, refactor, investigation, prototype, multi-phase plan, perf work, or autonomous/shipping run. Skip for trivial edits and quick lookups.
 
@@ -19,7 +19,6 @@ Commander (`~/.agents/skills/commander/SKILL.md`): read and follow the matching 
 - Visual work (UI, chart, game asset, video): view a screenshot or frame yourself; with a reference, say where they match and differ.
 
 ### Landing and repo conventions
-- Done means verified where it runs (command + result recorded; if blocked, say why and never land a guess) and gates green; then commit and push (PR repos: auto-merge on green), unless told to hold. Broke main: revert first, then fix.
-- Shared code lives upstream: when a repo uses a bundle (e.g. gamedev's asset-pipeline/art-review scripts), fix and extend the bundle in `~/.agents`, never fork a copy into the repo; the repo keeps only its own data and code truly specific to it. Keep `~/.agents` bundles game-neutral (never name a specific game, character, or bespoke style in shared skills or scripts; use generic examples). Place every shared capability in its bundle's hub skill (e.g. `asset-pipeline/` for cross-route surface/baker/gate tools), never trapped inside a single route skill; audit placement on every bundle promotion. Rebase onto main before touching shared-tool callers.
-- Conventional Commits. In a repo with `.beads/`: claim the bead before you code, route each started or resumed bead through Commander and state `playbook: <name>` (or `trivial`) before editing (for an existing epic, work its children one at a time), put the bead ID in the subject, pair `bd dolt push` with `git push` (`bd prime` owns CLI details), and keep a repo fact in the doc beside its code: `bd remember` is for the rare fact every session needs and no file can hold.
+- Done means verified where it runs (command + result recorded; if blocked, say why and never land a guess) and gates green; commit when ready. Push, PR, and merge follow the repo's `AGENTS.md` or explicit user instructions. Broke main: revert first, then fix.
+- Conventional Commits. In a repo with `.beads/`: claim the bead before you code, route each started or resumed bead through Commander and state `playbook: <name>` (or `trivial`) before editing (for an existing epic, work its children one at a time), follow the repo's `bd prime` for commit bead IDs and remote sync (`bd sync` / `bd dolt push` only when a Dolt remote is configured; never push or include private bead IDs in local-only repos), and keep a repo fact in the doc beside its code: `bd remember` is for the rare fact every session needs and no file can hold.
 - If `CURRENT.md` exists, read it at session start and update it when state meaningfully moves.

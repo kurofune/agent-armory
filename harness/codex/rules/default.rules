@@ -1,6 +1,0 @@
-prefix_rule(pattern=["herdr", "agent", "prompt"], decision="allow")
-prefix_rule(pattern=["herdr", "agent", "read"], decision="allow")
-prefix_rule(pattern=["herdr", "agent", "wait"], decision="allow")
-prefix_rule(pattern=["herdr", "agent", "send-keys"], decision="allow")
-prefix_rule(pattern=["bd"], decision="allow")
-prefix_rule(pattern=["go", "test"], decision="allow")

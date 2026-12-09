@@ -4,8 +4,8 @@ Internal operating conventions for maintaining an Armory store, plus the one-way
 
 ## Store conventions
 
-- **Edit here, never in `~/.claude`, `~/.codex`, or `~/.gemini`.** `~/.claude/settings.json` is copied (not symlinked) because Claude Code writes to it; `~/.codex/config.toml` is seeded once.
-- **Relative symlinks only.** Every `symlink_` entry under `home/` resolves inside `~/.agents` so clones stay portable.
+- **Edit here, never in `~/.claude`, `~/.codex`, or `~/.gemini`.** Run `armory apply` after edits to sync copies and verify parity via SHA-256 manifest; app-rewritten files (`~/.claude/settings.json`, `~/.codex/config.toml`) are seeded once and drift-checked rather than clobbered.
+- **Private workstation config lives under `personal/`.** Everything in `personal/` (`personal/manifest.toml`, OS-filtered hooks, settings seeds, personal `AGENTS.md` addendum, `Brewfile`) stays strictly private and is rejected by `scripts/publish.py` if ever included.
 - **Secrets live outside git** in `~/.config/agents/secrets.env` (mode `600`), sourced by `~/.zshenv` for shells and optionally loaded for macOS GUI apps via `armory secrets-gui enable`.
 
 ## Publishing a public copy
@@ -14,7 +14,7 @@ Internal operating conventions for maintaining an Armory store, plus the one-way
 
 `publish.toml` at the store root holds the whole policy and stays private because it names what must not leak.
 
-1. **Allowlist.** Only tracked files under `include` paths go out. Any new top-level file stays private until explicitly listed.
+1. **Allowlist.** Only tracked files under `include` paths go out. Any new top-level file stays private until explicitly listed, and `scripts/publish.py` explicitly rejects any `personal/` path.
 2. **Rewrites.** Ordered regex replacements run on every UTF-8 text file (e.g., personal names become `"the user"`, private clone URLs become public ones).
 3. **Leak gate.** Every exported path, link target, and line — plus commit author and subject — is matched against `deny.patterns` after rewrites. Project folder names under `deny.project_roots` are denied automatically so new private repos are covered without editing the manifest. Any non-UTF-8 file fails the gate unless its exact path is listed in `deny.allow_binary`. One hit aborts the publish and prints `file:line`.
 4. **Check.** The `check` command runs inside the exported tree and must pass its own test suite. The check cannot modify what is published.
@@ -25,6 +25,9 @@ Internal operating conventions for maintaining an Armory store, plus the one-way
 ```sh
 # Dry run: export, rewrite, leak gate, run tests inside the export, print tree hash & diff
 armory publish
+
+# One line: how many commits to the published paths the public copy is behind
+armory publish --status
 
 # Push the exact tree hash you just reviewed
 armory publish --push --expect-tree <tree-hash>

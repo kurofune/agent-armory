@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cross-platform:
+    strategy:
+      fail-fast: false
+      matrix: >-
+        ${{ fromJSON(
+          (github.repository == 'kurofune/agent-armory' || github.event_name == 'workflow_dispatch')
+          && '{"include":[{"os":"macos-latest","python-version":"3.12"},{"os":"ubuntu-latest","python-version":"3.11"},{"os":"ubuntu-latest","python-version":"3.12"},{"os":"windows-latest","python-version":"3.12"}]}'
+          || '{"include":[{"os":"ubuntu-latest","python-version":"3.11"},{"os":"ubuntu-latest","python-version":"3.12"},{"os":"windows-latest","python-version":"3.12"}]}'
+        ) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Cross-platform deploy, overlay & beads hook tests
+        run: uv run --no-project --with pytest python -m pytest scripts/test_armory_deploy.py scripts/test_beads_setup.py scripts/test_personal_overlay.py scripts/test_memory_off.py -q
+
+      - name: POSIX full script suite
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p ~/Projects
+          uv run --no-project --with pytest python -m pytest scripts/ skills/ -k "not test_blender" -q
+
+      - name: End-to-end uv tool install, apply, doctor, uninstall in throwaway HOME
+        shell: python
+        run: |
+          import os, subprocess, sys, tempfile
+          from pathlib import Path
+
+          for stream in (sys.stdout, sys.stderr):
+              if hasattr(stream, "reconfigure"):
+                  stream.reconfigure(encoding="utf-8", errors="replace")
+
+          repo = Path.cwd()
+          with tempfile.TemporaryDirectory() as td:
+              tmp = Path(td)
+              home = tmp / "home"
+              (home / ".claude").mkdir(parents=True)
+              (home / ".claude" / "CLAUDE.md").write_text("# Pre-existing user rules  \n", encoding="utf-8")
+              (home / ".claude" / "settings.json").write_text('{"model": "user-choice"}\n', encoding="utf-8")
+
+              tool_dir = tmp / "uv-tools"
+              bin_dir = tmp / "uv-bin"
+              env = {
+                  **os.environ,
+                  "ARMORY_HOME": str(home),
+                  "AGENTS_STORE": str(repo),
+                  "UV_TOOL_DIR": str(tool_dir),
+                  "UV_TOOL_BIN_DIR": str(bin_dir),
+              }
+
+              def run(cmd):
+                  res = subprocess.run(cmd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                  print("$", " ".join(cmd), "-> rc", res.returncode)
+                  if res.stdout:
+                      print(res.stdout)
+                  if res.stderr:
+                      print(res.stderr, file=sys.stderr)
+                  assert res.returncode == 0, f"failed: {cmd}"
+                  return res
+
+              run(["uv", "tool", "install", "--editable", str(repo)])
+              exe = str(bin_dir / ("armory.exe" if sys.platform.startswith("win") else "armory"))
+
+              run([exe, "apply", "--no-personal", "--no-actions"])
+              assert "# Pre-existing user rules  \n" in (home / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
+              assert (home / ".claude" / "settings.json").read_text(encoding="utf-8") == '{"model": "user-choice"}\n'
+              assert not (home / ".codex").exists()
+
+              linked_skill = home / ".claude" / "skills" / "commander"
+              if sys.platform.startswith("win"):
+                  assert linked_skill.is_junction(), f"expected NTFS junction at {linked_skill}"
+              else:
+                  assert linked_skill.is_symlink(), f"expected POSIX symlink at {linked_skill}"
+
+              second = run([exe, "apply", "--no-personal", "--no-actions"])
+              assert "up to date" in second.stdout
+
+              run([exe, "doctor"])
+              run([exe, "uninstall"])
+              assert (home / ".claude" / "CLAUDE.md").read_text(encoding="utf-8") == "# Pre-existing user rules  \n"
+              assert not linked_skill.exists()
+              assert (repo / "skills" / "commander" / "SKILL.md").is_file()

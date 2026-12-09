@@ -113,16 +113,34 @@ def commands(hooks, event):
             yield h.get("command", "")
 
 
-def claude_runs_bd_prime(repo):
+def claude_runs_bd_prime(repo, home=None):
     hooks = load_json(repo / ".claude/settings.json").get("hooks", {})
-    return any(c.startswith("bd prime") for c in commands(hooks, "SessionStart"))
+    if any(c.startswith("bd prime") for c in commands(hooks, "SessionStart")):
+        return True
+    local_hooks = load_json(repo / ".claude/settings.local.json").get("hooks", {})
+    if any(c.startswith("bd prime") for c in commands(local_hooks, "SessionStart")):
+        return True
+    if home is not None:
+        global_hooks = load_json(home / ".claude/settings.json").get("hooks", {})
+        if any(c.startswith("bd prime") for c in commands(global_hooks, "SessionStart")):
+            return True
+    return False
+
+
+def is_local_only_beads(repo):
+    text = (repo / ".beads/config.yaml").read_text() if (repo / ".beads/config.yaml").exists() else ""
+    return bool(re.search(r"^dolt:[ \t]*\n(?:[ \t]+.*\n)*?[ \t]+local-only:[ \t]*\"?true|^dolt\.local-only:[ \t]*\"?true", text, re.M))
 
 
 def antigravity_runs_bd_prime(repo):
     """Antigravity names each hook and lists SessionStart handlers flat, with no matcher group."""
     specs = load_json(repo / ".agents/hooks.json").values()
-    return any("bd prime" in h.get("command", "") for spec in specs
-               if spec.get("enabled", True) for h in spec.get("SessionStart", []))
+    return any(
+        ("bd prime" in h.get("command", "") or "armory beads prime-hook" in h.get("command", ""))
+        for spec in specs
+        if spec.get("enabled", True)
+        for h in spec.get("SessionStart", [])
+    )
 
 
 def codex_hook_hash(event, group, handler):
@@ -197,11 +215,11 @@ def prime_gaps(store, prime_text=bd_prime_text):
     if not template.exists():
         return ["prime: no harness/beads/PRIME.md in the store"]
     if prime_text(store) != template.read_text():
-        return ["prime: `bd prime` does not print harness/beads/PRIME.md (fix: `chezmoi apply`)"]
+        return ["prime: `bd prime` does not print harness/beads/PRIME.md (fix: `armory apply`)"]
     return []
 
 
-def check(repo, home, codex_state, has_dolt_remote=dolt_remotes, managed=home_audit.chezmoi_targets,
+def check(repo, home, codex_state, has_dolt_remote=dolt_remotes, managed=home_audit.armory_targets,
           prime_text=bd_prime_text):
     """Gaps for one repo, as short strings."""
     gaps = []
@@ -212,19 +230,20 @@ def check(repo, home, codex_state, has_dolt_remote=dolt_remotes, managed=home_au
         profile, no_git_ops = bd_config(repo)
         if profile != "team-maintainer" or no_git_ops != "false":
             gaps.append(f"profile: agent.profile={profile} no-git-ops={no_git_ops}")
-        if not claude_runs_bd_prime(repo):
+        if not claude_runs_bd_prime(repo, home):
             gaps.append("claude: no `bd prime` SessionStart hook")
         hooks_path = repo / ".codex/hooks.json"
         codex_cmds = list(commands(load_json(hooks_path).get("hooks", {}), "SessionStart"))
-        if not any(c.startswith("bd ") for c in codex_cmds):
-            gaps.append("codex: no bd SessionStart hook")
-        else:
+        global_codex_cmds = list(commands(load_json(home / ".codex/hooks.json").get("hooks", {}), "SessionStart"))
+        if any(c.startswith("bd ") for c in codex_cmds):
             bad = codex_untrusted(hooks_path, codex_state)
             if bad:
                 gaps.append(f"codex: untrusted {', '.join(bad)} (run /hooks in Codex here)")
+        elif not any(c.startswith("bd ") for c in global_codex_cmds):
+            gaps.append("codex: no bd SessionStart hook")
         if not antigravity_runs_bd_prime(repo):
-            gaps.append("antigravity: no `bd prime` SessionStart hook in .agents/hooks.json (fix: `bd init` here)")
-        if not has_dolt_remote(repo):
+            gaps.append("antigravity: no `bd prime` SessionStart hook in .agents/hooks.json (fix: `armory beads team` here)")
+        if not is_local_only_beads(repo) and not has_dolt_remote(repo):
             gaps.append("remote: no Dolt remote")
         gaps.extend(beads_export_gaps(repo))
     if not subprocess.run(["git", "-C", str(repo), "remote"], capture_output=True, text=True).stdout.strip():

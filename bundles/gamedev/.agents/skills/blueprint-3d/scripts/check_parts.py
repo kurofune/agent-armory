@@ -11,13 +11,20 @@ Runs in plain Python (no Blender required):
   uv run check_parts.py --example
   uv run check_parts.py --test
 """
+from collections import Counter
 import argparse
 import copy
 import json
 import math
 import os
+from pathlib import Path
 import re
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "asset-pipeline" / "scripts"))
+from lib.depth_rules import depth_problems, read_depth
+from lib.panel_contacts import crossings, missed_contacts, read_sheets, told
+from lib.panel_geometry import FLAT_DEG, face_normal, loop_twist, panel_creases, triangulate_loop
 
 SECTION_RE = re.compile(r"^[1-7][0-9]_[a-z0-9_]+$")
 
@@ -59,7 +66,176 @@ def _box_overlap_depth(a, b) -> float:
     return min(min(a[1][i], b[1][i]) - max(a[0][i], b[0][i]) for i in range(3))
 
 
-def validate_parts(data: dict, project_dir: str | None = None, check_files: bool = True) -> dict:
+def paper_problems(data, parts):
+    problems = []
+    if "papers" not in data:
+        for sec, spec in parts.items():
+            if isinstance(spec, dict) and ("paper" in spec or "paper_overrides" in spec):
+                problems.append(f"parts.{sec}: paper assignments require a papers declaration")
+        return problems
+
+    papers = data["papers"]
+    if not isinstance(papers, dict) or not papers:
+        return ["papers: expected a non-empty object mapping paper names to base colours"]
+    for name, paper in papers.items():
+        rgb = paper.get("base_color") if isinstance(paper, dict) else None
+        if not name.strip():
+            problems.append("papers: paper name must be non-empty")
+        if not (_is_finite_vec3(rgb) and all(type(c) in (int, float) and 0 <= c <= 1 for c in rgb)):
+            problems.append(f"papers.{name}.base_color: expected three linear RGB numbers in [0, 1]")
+
+    for sec, spec in parts.items():
+        if not isinstance(spec, dict):
+            continue
+        default = spec.get("paper")
+        if not isinstance(default, str) or default not in papers:
+            problems.append(f"parts.{sec}.paper: expected a declared paper name, got {default!r}")
+        overrides = spec.get("paper_overrides", {})
+        if not isinstance(overrides, dict):
+            problems.append(f"parts.{sec}.paper_overrides: expected a mesh name to paper name mapping")
+            continue
+        for mesh, name in overrides.items():
+            if not mesh.strip() or not isinstance(name, str) or name not in papers:
+                problems.append(f"parts.{sec}.paper_overrides.{mesh}: expected a mesh name and a declared paper")
+    return problems
+
+
+def is_panels(item):
+    return isinstance(item, dict) and item.get("kind") == "panels"
+
+
+def needs_builder(items):
+    return not items or not all(is_panels(item) for item in items)
+
+
+def loop_edges(loop):
+    return [tuple(sorted(pair)) for pair in zip(loop, loop[1:] + loop[:1])]
+
+
+def _face_geometry(points, tolerance):
+    offsets = [tuple(x - origin for x, origin in zip(p, points[0])) for p in points]
+    normal = face_normal(points)
+    length = math.hypot(*normal)
+    span = max(math.hypot(*p) for p in offsets)
+    if length <= math.ulp(span * span) * len(points):
+        return "has no area"
+    if len(points) > 3:
+        heights = [math.fsum(n * x for n, x in zip(normal, p)) / length for p in offsets]
+        centre = math.fsum(heights) / len(heights)
+        distances = [abs(h - centre) for h in heights]
+        if max(distances) > tolerance:
+            return f"is not planar (deviation {max(distances):.6g} m)"
+        try:
+            twist = loop_twist(points, tolerance)
+        except ValueError:
+            return None
+        if twist > FLAT_DEG:
+            return (f"is twisted {twist:.2f}° (a flat face holds within {FLAT_DEG:g}°, and the build splits one "
+                    "that does not): put its last corner on the plane of the others, or declare the fold")
+    return None
+
+
+def valid_fold_minimum(value):
+    return type(value) in (int, float) and 0 <= value < 180
+
+
+def panel_problems(item, box, tolerance, min_fold_deg=10, folds=None):
+    problems = []
+    vertices = item.get("vertices")
+    if not isinstance(vertices, dict) or not vertices:
+        return ["vertices must map names to root-space points"]
+    for name, point in vertices.items():
+        if not name or not _is_finite_vec3(point):
+            return [f"{name!r}: expected a named finite 3D vertex"]
+        if box and any(x < lo - tolerance or x > hi + tolerance
+                       for x, lo, hi in zip(point, *box)):
+            problems.append(f"{name}: vertex outside section envelope")
+
+    faces = item.get("faces")
+    if not isinstance(faces, list) or not faces:
+        return problems + ["faces must contain at least one loop"]
+    used = set()
+    edge_uses = Counter()
+    before_faces = len(problems)
+    for i, loop in enumerate(faces):
+        if not isinstance(loop, list) or not all(isinstance(n, str) for n in loop):
+            problems.append(f"face {i}: expected a loop of names")
+            continue
+        names = set(loop)
+        used.update(names)
+        if names - vertices.keys():
+            problems.append(f"face {i}: undeclared vertices {sorted(names - vertices.keys())}")
+            continue
+        if len(names) < 3:
+            problems.append(f"face {i}: fewer than three distinct vertices")
+            continue
+        if len(names) != len(loop):
+            problems.append(f"face {i}: repeated corner in {loop}")
+            continue
+        points = [vertices[n] for n in loop]
+        try:
+            triangulate_loop(points)
+        except ValueError as error:
+            problems.append(f"face {i}: {error}")
+        else:
+            geometry = _face_geometry(points, tolerance)
+            if geometry:
+                problems.append(f"face {i} {loop}: {geometry}")
+        edge_uses.update(loop_edges(loop))
+    for edge, count in edge_uses.items():
+        if count > 2:
+            problems.append(f"{edge}: used by {count} faces")
+    measurable = len(problems) == before_faces
+    for name in sorted(vertices.keys() - used):
+        problems.append(f"{name}: unused vertex")
+
+    free = item.get("free_edges", [])
+    if isinstance(free, list) and all(isinstance(e, list) and len(e) == 2
+                                      and all(isinstance(n, str) for n in e) for e in free):
+        declared = {tuple(sorted(e)) for e in free}
+        open_edges = {e for e, count in edge_uses.items() if count == 1}
+        for edge in sorted(open_edges - declared):
+            problems.append(f"{edge}: open edge missing from free_edges")
+        for edge in sorted(declared - open_edges):
+            problems.append(f"{edge}: declared free edge is not open")
+    else:
+        problems.append("free_edges must be an array of vertex pairs")
+    inferred = item.get("inferred", [])
+    if not isinstance(inferred, list) or not all(isinstance(n, str) for n in inferred):
+        problems.append("inferred must be an array of vertex names")
+    else:
+        for name in sorted(set(inferred) - vertices.keys()):
+            problems.append(f"inferred: undeclared vertex {name!r}")
+    thickness = item.get("thickness", 0)
+    if type(thickness) not in (int, float) or not math.isfinite(thickness) or thickness < 0:
+        problems.append("thickness must be a finite nonnegative length in metres")
+    minimum = item.get("min_fold_deg", min_fold_deg)
+    if not valid_fold_minimum(minimum):
+        problems.append("min_fold_deg must be a finite number in [0, 180)")
+    elif measurable:
+        try:
+            for crease in panel_creases(item):
+                if folds is not None:
+                    folds.append(f"{crease.name} {crease.angle:.1f}° {crease.kind}")
+                if crease.angle < minimum and not math.isclose(crease.angle, minimum, rel_tol=1e-14):
+                    problems.append(f"crease {crease.name} folds only {crease.angle:.1f}° "
+                                    f"(minimum {minimum:g}°): fold it or merge the two faces")
+        except ValueError as error:
+            problems.append(str(error))
+    return problems
+
+
+def contact_notes(data, tolerance):
+    """Return the advisory lines of `--contacts`: corners off the item their rule names, then the sheets that cross."""
+    notes = [f"[off-face] {told(miss)}" for miss in missed_contacts(data, read_depth(data), tolerance)]
+    for found in crossings(read_sheets(data), tolerance):
+        notes.append(f"[crossing] {' x '.join(found.items)}: {found.count} crossing{'s' * (found.count != 1)}, "
+                     f"deepest {1000 * found.deepest:.1f} mm on edge {'–'.join(found.edge)}")
+    return notes
+
+
+def validate_parts(data: dict, project_dir: str | None = None, check_files: bool = True, report_folds=False,
+                   report_contacts=False) -> dict:
     problems: list[str] = []
     notes: list[str] = []
 
@@ -73,6 +249,10 @@ def validate_parts(data: dict, project_dir: str | None = None, check_files: bool
     else:
         tol = float(tol)
 
+    minimum = data.get("min_fold_deg", 10)
+    if not valid_fold_minimum(minimum):
+        problems.append("min_fold_deg must be a finite number in [0, 180)")
+        minimum = 10
     bounds_box = _check_box("bounds", data.get("bounds"), problems)
 
     ground_levels = data.get("ground_levels")
@@ -87,6 +267,7 @@ def validate_parts(data: dict, project_dir: str | None = None, check_files: bool
         problems.append("parts: must be a non-empty object mapping section IDs (10..79_*) to specs")
         parts = {}
 
+    problems.extend(paper_problems(data, parts))
     envs: dict[str, tuple[list[float], list[float]]] = {}
     for sec, spec in sorted(parts.items()):
         if not is_valid_section_id(sec):
@@ -113,10 +294,27 @@ def validate_parts(data: dict, project_dir: str | None = None, check_files: bool
         if not isinstance(items, list) or not items:
             problems.append(f"parts.{sec}.items: must be a non-empty list")
 
-        if check_files and project_dir is not None:
+        if isinstance(items, list):
+            ids = Counter(i["id"] for i in items if isinstance(i, dict) and isinstance(i.get("id"), str))
+            for idx, item in enumerate(items):
+                if isinstance(item, dict) and item.get("kind", "panels") != "panels":
+                    problems.append(f"parts.{sec}.items[{idx}]: unknown kind {item['kind']!r}")
+                if is_panels(item):
+                    name = item.get("id")
+                    if not isinstance(name, str) or not name or ids[name] != 1:
+                        problems.append(f"parts.{sec}.items[{idx}]: panels item needs a unique id")
+                    folds = [] if report_folds else None
+                    messages = panel_problems(item, box, tol, minimum, folds)
+                    problems.extend(f"parts.{sec}.{name}: {msg}" for msg in messages)
+                    if folds:
+                        notes.extend(f"[fold] {sec}.{name}: {fold}" for fold in folds)
+
+        if check_files and project_dir is not None and needs_builder(items if isinstance(items, list) else []):
             sec_file = os.path.join(project_dir, "parts", f"{sec}.py")
             if not os.path.isfile(sec_file):
                 problems.append(f"parts.{sec}: missing builder script parts/{sec}.py")
+
+    problems.extend(depth_problems(data, tol))
 
     # Attachments & envelope-sharing leads
     sec_names = sorted(envs)
@@ -361,6 +559,9 @@ def validate_parts(data: dict, project_dir: str | None = None, check_files: bool
         if not os.path.isfile(tp):
             problems.append(f"trim_sheet.trim_json: file not found at {tp}")
 
+    if report_contacts:
+        notes.extend(contact_notes(data, tol))
+
     stats = {
         "sections": len(parts),
         "shared_envelope_pairs": shared_pairs,
@@ -375,12 +576,314 @@ def _fixture_path() -> str:
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "example", "parts.json")
 
 
+def _test_panel_geometry(tent, tent_dir):
+    import subprocess
+
+    path = os.path.join(tent_dir, "parts.json")
+    output = subprocess.check_output([sys.executable, __file__, path, "--folds"], text=True)
+    lines = [line for line in output.splitlines() if line.startswith("[fold]")]
+    assert len(lines) == 5 and "[fold] 10_cover.tent: east–west 90.0° mountain" in lines, lines
+
+    sample = copy.deepcopy(tent)
+    item, = sample["parts"]["10_cover"]["items"]
+    height = math.tan(math.radians(0.25))
+    item.update(vertices={"a": [-1, 0, height], "b": [1, 0, height],
+                          "left": [0, 1, 0], "right": [0, -1, 0]},
+                faces=[["a", "b", "left"], ["b", "a", "right"]],
+                free_edges=[["b", "left"], ["left", "a"], ["a", "right"], ["right", "b"]], inferred=[])
+    def problems():
+        return validate_parts(sample, tent_dir)["problems"]
+
+    assert problems() == ["parts.10_cover.tent: crease a–b folds only 0.5° (minimum 10°): "
+                          "fold it or merge the two faces"]
+    peak, = panel_creases(item)
+    assert peak.kind == "mountain" and math.isclose(peak.angle, 0.5)
+    for point in item["vertices"].values():
+        point[2] = height - point[2]
+    gutter, = panel_creases(item)
+    assert gutter.kind == "valley" and math.isclose(gutter.angle, 0.5)
+    sample["min_fold_deg"] = 0
+    assert not problems()
+    item["min_fold_deg"] = 1
+    assert "(minimum 1°)" in problems()[0]
+    item["min_fold_deg"], sample["min_fold_deg"] = 0, 10
+    assert not problems()
+    for level in (item, sample):
+        for invalid in (True, "0", None, -1, 180, float("nan"), float("inf")):
+            level["min_fold_deg"] = invalid
+            assert any("min_fold_deg" in p for p in problems())
+        level["min_fold_deg"] = 0
+
+    for outline in ([(0, 0), (4, 0), (4, 3), (2, 1), (0, 3)],
+                    [(0, 0), (2, 0), (4, 0), (4, 3), (0, 3)]):
+        points = [(0, y, z) for y, z in outline]
+        for loop in (points, points[::-1]):
+            triangles = triangulate_loop(loop)
+            assert len(triangles) == len(loop) - 2
+            signed = [face_normal([loop[i] for i in tri])[0] for tri in triangles]
+            assert all(area * signed[0] > 0 for area in signed)
+            assert sum(signed) == face_normal(loop)[0]
+    item.update(vertices={"a": [-1, -1, 0], "b": [1, 1, 0], "c": [-1, 1, 0], "d": [1, -1, 0]},
+                faces=[["a", "b", "c", "d"]], free_edges=[["a", "b"], ["b", "c"], ["c", "d"], ["d", "a"]])
+    assert problems() == ["parts.10_cover.tent: face 0: loop crosses itself"]
+
+
+def _ruled_tent(tent):
+    ruled = copy.deepcopy(tent)
+    ruled["stations"] = {"floor": {"z": 0, "why": "the tent stands on the ground"},
+                         "ridge": {"z": 1, "why": "told ridge height"}}
+    ruled["symmetry"] = {"middle": {"normal": [1, 0, 0], "through": [0, 0, 0], "why": "the tent repeats left to right"},
+                         "pole": {"axis": [0, 0], "why": "the centre pole"}}
+    ruled["parts"]["10_cover"]["items"][0]["depth"] = [
+        {"z": "floor", "corners": ["a", "b"], "why": "pegged to the ground"},
+        {"y": -1, "corners": ["a", "b"], "why": "the front edge lies on the plot line"},
+        {"turn": {"c": "a"}, "deg": 180, "about": "pole", "why": "the far corner repeats the near one"},
+        {"mirror": {"d": "c"}, "across": "middle", "why": "hidden corner repeats its twin"},
+        {"z": "ridge", "corners": ["east"], "why": "told ridge height"},
+        {"same_z": "10_cover.tent.east", "corners": ["west"], "why": "the ridge is level"},
+        {"on_plane": ["a", "b", "east"], "corners": ["notch"], "chosen": "the notch is cut in the front panel"},
+        {"on_line": ["a", [0, -0.7, 0.3]], "corners": ["notch"], "why": "the cut runs from the near corner"},
+    ]
+    return ruled
+
+
+def _test_depth_rules(tent, tent_dir):
+    ruled = _ruled_tent(tent)
+    assert validate_parts(ruled, tent_dir)["ok"], validate_parts(ruled, tent_dir)["problems"]
+
+    def rules(sample):
+        return sample["parts"]["10_cover"]["items"][0]["depth"]
+
+    for mutate, message in (
+        (lambda s: rules(s)[0].update(corners=["a", "absent"]), "depth[0]: unknown corner 'absent'"),
+        (lambda s: rules(s)[5].update(same_z="20_poles.pole.top"), "depth[5]: unknown corner '20_poles.pole.top'"),
+        (lambda s: rules(s)[0].update(z="attic"), "depth[0]: unknown station 'attic'"),
+        (lambda s: rules(s)[0].update(z=None), "depth[0]: z must be a number or a station name"),
+        (lambda s: rules(s)[3].update(across="seam"), "depth[3]: across must name a symmetry plane"),
+        (lambda s: rules(s)[2].update(about="seam"), "depth[2]: about must name a symmetry axis"),
+        (lambda s: rules(s)[0].pop("why"), "depth[0]: needs a one-line why, or chosen"),
+        (lambda s: rules(s)[0].update(chosen="also chosen"), "depth[0]: needs a one-line why, or chosen"),
+        (lambda s: rules(s)[6].update(offest=0.1), "depth[6]: unknown keys ['offest']"),
+        (lambda s: rules(s)[0].update(x=1), "depth[0]: expected exactly one of"),
+        (lambda s: rules(s)[7].update(on_line=["a"]), "depth[7]: on_line takes two corners"),
+        (lambda s: rules(s)[3].update(mirror={"d": "d"}), "depth[3]: corner 'd' cannot copy itself"),
+        (lambda s: rules(s).append({"same_x": "c", "corners": ["d"], "why": "x"}), "which 10_cover.tent.d is tied to"),
+        (lambda s: s["stations"]["floor"].update(z=0.004), "10_cover.tent.a: 4.0 mm off 10_cover.tent.depth[0]"),
+        (lambda s: s["stations"].update(eave={"y": 1}), "stations.eave: expected an object with a one-line why"),
+        (lambda s: s["symmetry"].update(seam={"normal": [0, 0, 0], "through": [0, 0, 0], "why": "x"}),
+         "symmetry.seam: expected a mirror plane"),
+        (lambda s: rules(s)[7].update(on_line=["a", "a"]), "depth[7] (on line a, a): its two points coincide"),
+    ):
+        bad = copy.deepcopy(ruled)
+        mutate(bad)
+        errors = validate_parts(bad, tent_dir)["problems"]
+        assert errors and message in errors[0], (message, errors)
+    wrong_axis = copy.deepcopy(ruled)
+    rules(wrong_axis)[0].update(z="ridge")
+    assert sum("mm off 10_cover.tent.depth[0] (z = ridge)" in e for e in validate_parts(wrong_axis, tent_dir)["problems"]) == 2
+    del rules(wrong_axis)[0]["z"]
+    rules(wrong_axis)[0]["x"] = "ridge"
+    assert "station 'ridge' is a z coordinate, not x" in validate_parts(wrong_axis, tent_dir)["problems"][0]
+
+
+def _test_depth_reads(tent, tent_dir):
+    def problems(*added):
+        sample = _ruled_tent(tent)
+        sample["parts"]["10_cover"]["items"][0]["depth"] += [dict(rule, why="made-up fact") for rule in added]
+        return validate_parts(sample, tent_dir)["problems"]
+
+    assert not problems({"same_z": "west", "corners": ["east"]})
+    assert not problems({"y": 0, "corners": ["west"]}, {"same_y": "west", "corners": ["east"]})
+    cycle = problems({"same_y": "west", "corners": ["east"]}, {"same_y": "east", "corners": ["west"]})
+    assert len(cycle) == 1 and "form a cycle" in cycle[0] and "depth[8]" in cycle[0] and "depth[9]" in cycle[0], cycle
+    assert not problems({"mirror": {"c": "d"}, "across": "middle"})
+
+
+def _test_depth_old_files(tent, tent_dir):
+    old = copy.deepcopy(tent)
+    old.update(symmetry="bilateral", stations=3)
+    assert validate_parts(old, tent_dir)["ok"], validate_parts(old, tent_dir)["problems"]
+    old["parts"]["10_cover"]["items"][0]["depth"] = []
+    assert validate_parts(old, tent_dir)["problems"] == [
+        "stations: expected an object of named entries", "symmetry: expected an object of named entries"]
+
+
+def _test_depth_one_line(tent, tent_dir):
+    for change, message in (
+        (lambda s, rules: rules[0].update(why="first\nsecond"), "depth[0]: needs a one-line why"),
+        (lambda s, rules: rules[6].update(chosen="first\rsecond"), "depth[6]: needs a one-line why"),
+        (lambda s, rules: rules[0].update(why="ends with a break\n"), "depth[0]: needs a one-line why"),
+        (lambda s, rules: s["stations"]["floor"].update(why="first\nsecond"),
+         "stations.floor: expected an object with a one-line why"),
+        (lambda s, rules: s["symmetry"]["pole"].update(why="first\u2028second"),
+         "symmetry.pole: expected an object with a one-line why"),
+    ):
+        bad = _ruled_tent(tent)
+        change(bad, bad["parts"]["10_cover"]["items"][0]["depth"])
+        errors = validate_parts(bad, tent_dir)["problems"]
+        assert errors and message in errors[0], (message, errors)
+
+
+def _stall(**sheets):
+    """Return a made-up blueprint with one section for each named single-face sheet, given as (corners, rules)."""
+    box = {"min": [-1, -1, 0], "max": [3, 3, 3]}
+    parts = {}
+    for name, (corners, rules) in sheets.items():
+        loop = list(corners)
+        item = dict(id=name, kind="panels", vertices=corners, faces=[loop],
+                    free_edges=[list(edge) for edge in zip(loop, loop[1:] + loop[:1])])
+        if rules:
+            item["depth"] = [dict(rule, why="made-up fact") for rule in rules]
+        parts[f"{len(parts) + 1}0_{name}"] = {"envelope": box, "triangle_budget": 8, "items": [item]}
+    middle = {"normal": [0, 1, 0], "through": [0, 0.5, 0], "why": "the stall repeats front to back"}
+    return {"tolerance": 0.001, "bounds": box, "symmetry": {"middle": middle}, "parts": parts}
+
+
+TABLE_TOP = {"a": [0, 0, 1], "b": [1, 0, 1], "c": [1, 1, 1], "d": [0, 1, 1]}
+TABLE_FACE = ["10_top.top.a", "10_top.top.b", "10_top.top.c"]
+
+
+def _clothed(hem, **rule):
+    cloth = {"hem": hem, "p": [1.03, 0.2, 0.6], "q": [1.03, 0.8, 0.6]}
+    return _stall(top=(TABLE_TOP, ()), cloth=(cloth, [dict(rule, corners=["hem"])]))
+
+
+def _test_off_face():
+    def misses(hem, **rule):
+        stall = _clothed(hem, **rule)
+        assert validate_parts(stall)["ok"], validate_parts(stall)["problems"]
+        return [(miss.item, miss.kind, round(1000 * miss.metres, 6))
+                for miss in missed_contacts(stall, read_depth(stall), stall["tolerance"])]
+
+    assert misses([1.03, 0.5, 1], on_plane=TABLE_FACE) == [("10_top.top", "face", 30.0)]
+    assert misses([1.03, 1.04, 1], on_plane=TABLE_FACE) == [("10_top.top", "face", 50.0)]
+    assert misses([0.97, 0.5, 1], on_plane=TABLE_FACE) == []
+    assert misses([1.0005, 0.5, 1], on_plane=TABLE_FACE) == []
+    assert misses([1.03, 0.5, 1.02], on_plane=TABLE_FACE, offset=0.02) == [("10_top.top", "face", 30.0)]
+    assert misses([0.5, 0.5, 1.02], on_plane=TABLE_FACE, offset=0.02) == []
+    assert misses([1.04, 0, 1], on_line=TABLE_FACE[:2]) == [("10_top.top", "edge", 40.0)]
+    assert misses([0.5, 0, 1], on_line=TABLE_FACE[:2]) == []
+    assert misses([1.03, 0.5, 1], on_plane="middle") == []
+    assert misses([1.03, 0.5, 1], on_plane=["p", "q", [1.03, 0.5, 0]]) == []
+    assert misses([1.03, 0.5, 1], on_plane=[*TABLE_FACE[:2], [1, 1, 1]]) == []
+
+
+PEG = {"low_l": [0.5, 0.5, 0.95], "low_r": [0.7, 0.5, 0.93], "high_r": [0.7, 0.5, 1.3], "high_l": [0.5, 0.5, 1.3]}
+WALL = {"w1": [0.5, -0.5, 0.5], "w2": [0.5, 1.5, 0.5], "w3": [0.5, 1.5, 1.5], "w4": [0.5, -0.5, 1.5]}
+
+
+def _test_crossings():
+    def crossed(**sheets):
+        stall = _stall(top=(TABLE_TOP, ()), **{name: (corners, ()) for name, corners in sheets.items()})
+        assert validate_parts(stall)["ok"], validate_parts(stall)["problems"]
+        return [(found.items, found.count, round(1000 * found.deepest, 6), found.edge)
+                for found in crossings(read_sheets(stall), stall["tolerance"])]
+
+    through_table = (("20_peg.peg", "10_top.top"), 2, 70.0, ("low_r", "high_r"))
+    assert crossed(peg=PEG) == [through_table], crossed(peg=PEG)
+    assert crossed(peg=PEG, wall=WALL) == [(("10_top.top", "30_wall.wall"), 2, 500.0, ("a", "b")), through_table]
+    resting = {name: [x, y, max(z, 0.9995)] for name, (x, y, z) in PEG.items()}
+    skirt = {"s1": [1, 0, 1], "s2": [1, 1, 1], "s3": [1, 1, 0.5], "s4": [1, 0, 0.5]}
+    patch = {"p1": [0.2, 0.2, 1.0005], "p2": [0.4, 0.2, 1.0005], "p3": [0.3, 0.4, 0.9995]}
+    far = {"f1": [2, 2, 0.5], "f2": [2.5, 2, 0.5], "f3": [2.5, 2, 2]}
+    assert crossed(peg=resting, skirt=skirt, patch=patch, far=far) == []
+
+    walls = {"a1": [0, 0, 0], "a2": [0, 1, 0], "a3": [0, 1, 1], "a4": [0, 0, 1],
+             "b1": [0.08, 0, 0], "b2": [0.08, 1, 0], "b3": [0.08, 1, 1], "b4": [0.08, 0, 1]}
+    channel = dict(id="channel", kind="panels", vertices=walls,
+                   faces=[["a1", "a2", "a3", "a4"], ["a2", "a1", "b1", "b2"], ["b2", "b1", "b4", "b3"]])
+    rod = {"r1": [-0.3, 0.5, 0.5], "r2": [0.38, 0.5, 0.5], "r3": [0.38, 0.6, 0.9]}
+    pierced = _stall(rod=(rod, ()))
+    pierced["parts"]["20_channel"] = {"items": [channel]}
+    found, = crossings(read_sheets(pierced), pierced["tolerance"])
+    assert (found.items, found.count, found.edge) == (("10_rod.rod", "20_channel.channel"), 4, ("r1", "r2")), found
+    assert math.isclose(found.deepest, 0.08), found
+
+
+def _test_contact_notes():
+    import subprocess
+    import tempfile
+
+    stall = _clothed([1.03, 0.5, 1], on_plane=TABLE_FACE)
+    stall["parts"]["30_peg"] = _stall(peg=(PEG, ()))["parts"]["10_peg"]
+    listed = ["[off-face] 20_cloth.cloth.hem: 20_cloth.cloth.depth[0] (on plane 10_top.top.a, 10_top.top.b, "
+              "10_top.top.c) is off face: the corner lies 30.0 mm from the surface of 10_top.top; name the face it "
+              "lands on, or change the rule",
+              "[crossing] 30_peg.peg x 10_top.top: 2 crossings, deepest 70.0 mm on edge low_r–high_r"]
+    assert validate_parts(stall, report_contacts=True)["notes"][-2:] == listed
+    assert validate_parts(stall, report_contacts=True)["ok"]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "parts.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(stall, f)
+        plain = subprocess.run([sys.executable, __file__, path], capture_output=True, text=True)
+        told = subprocess.run([sys.executable, __file__, path, "--contacts"], capture_output=True, text=True)
+    assert plain.returncode == told.returncode == 0 and "[crossing]" not in plain.stdout
+    assert "[off-face]" not in plain.stdout, plain.stdout
+    assert told.stdout.splitlines() == [*plain.stdout.splitlines()[:-1], *listed, plain.stdout.splitlines()[-1]]
+
+
+def _test_flat_faces():
+    def problems(lift):
+        top = {"a": [0, 0, 1], "b": [0.2, 0, 1], "c": [0.2, 0.2, 1], "d": [0, 0.2, 1 + lift]}
+        return validate_parts(_stall(top=(top, ())), check_files=False)["problems"]
+
+    assert not problems(0.0001), problems(0.0001)
+    twisted = problems(0.0009)
+    assert len(twisted) == 1 and "is twisted 0.36°" in twisted[0], twisted
+
+
 def run_self_test() -> int:
     fp = _fixture_path()
     with open(fp, encoding="utf-8") as f:
         good = json.load(f)
     res = validate_parts(good, os.path.dirname(fp), check_files=True)
     assert res["ok"], f"Fixture should pass, got: {res['problems']}"
+
+    tent_dir = os.path.join(os.path.dirname(fp), "..", "tent")
+    with open(os.path.join(tent_dir, "parts.json"), encoding="utf-8") as f:
+        tent = json.load(f)
+    assert validate_parts(tent, tent_dir)["ok"]
+    _test_panel_geometry(tent, tent_dir)
+    _test_depth_rules(tent, tent_dir)
+    _test_depth_reads(tent, tent_dir)
+    _test_depth_old_files(tent, tent_dir)
+    _test_depth_one_line(tent, tent_dir)
+    _test_flat_faces()
+    _test_off_face()
+    _test_crossings()
+    _test_contact_notes()
+
+    def add_third_face(panel):
+        panel["faces"].append(["b", "east", "d"])
+        panel["free_edges"].extend([["east", "d"], ["d", "b"]])
+
+    def flatten_triangle(panel):
+        panel.update(vertices={"a": [0, 0, 0], "b": [0, 0, 0.5], "c": [0, 0, 1]},
+                     faces=[["a", "b", "c"]], free_edges=[["a", "b"], ["b", "c"], ["c", "a"]], inferred=[])
+
+    for mutate, message in (
+        (lambda p: p["faces"].append(["a", "b", "absent"]), "undeclared vertices"),
+        (lambda p: p["faces"].append(["a", "b", "a"]), "fewer than three"),
+        (flatten_triangle, "no area"),
+        (lambda p: p["vertices"].update(notch=[0, -0.6, 0.3]), "not planar"),
+        (add_third_face, "used by 3 faces"),
+        (lambda p: p["free_edges"].pop(), "open edge missing"),
+        (lambda p: p["free_edges"].append(["b", "east"]), "declared free edge is not open"),
+        (lambda p: p["vertices"].update(spare=[0, 0, 0]), "spare: unused"),
+        (lambda p: p["vertices"].update(west=[-1.01, 0, 1]), "west: vertex outside"),
+        (lambda p: p["inferred"].append("absent"), "inferred: undeclared vertex"),
+    ):
+        bad = copy.deepcopy(tent)
+        mutate(bad["parts"]["10_cover"]["items"][0])
+        errors = validate_parts(bad, tent_dir)["problems"]
+        assert len(errors) == 1 and message in errors[0], (message, errors)
+    misspelt = copy.deepcopy(tent)
+    misspelt["parts"]["10_cover"]["items"][0]["kind"] = "panel"
+    assert any("unknown kind 'panel'" in e for e in validate_parts(misspelt, tent_dir)["problems"])
+    mixed = copy.deepcopy(tent)
+    mixed["parts"]["10_cover"]["items"].append({"id": "poles"})
+    assert any("missing builder" in e for e in validate_parts(mixed, tent_dir)["problems"])
 
     # Negative tests: every contract rule must fire explicitly
     cases = []
@@ -421,6 +924,23 @@ def run_self_test() -> int:
     }
     cases.append(("bad_nav_hazard_layer", c, "unknown layer"))
 
+    paper_manifest = copy.deepcopy(good)
+    paper_manifest["papers"] = {"linen": {"base_color": [0.1, 0.5, 1]}}
+    for spec in paper_manifest["parts"].values():
+        spec.update(paper="linen", paper_overrides={"inset": "linen"})
+    assert validate_parts(paper_manifest, check_files=False)["ok"]
+    for key, invalid in (
+        ("papers", {}), ("papers", {"linen": {"base_color": [True, 0, 0]}}),
+        ("papers", {"linen": {"base_color": [1.1, 0, 0]}}), ("papers", {"linen": {}}),
+        ("paper", "missing"), ("paper_overrides", []), ("paper_overrides", {"inset": "missing"}),
+    ):
+        c = copy.deepcopy(paper_manifest)
+        (c if key == "papers" else c["parts"]["10_base"])[key] = invalid
+        cases.append((f"invalid_{key}", c, key))
+    c = copy.deepcopy(paper_manifest)
+    del c["papers"]
+    cases.append(("undeclared_papers", c, "require a papers declaration"))
+
     # Positive test with valid shading + nav
     valid_nav = copy.deepcopy(good)
     valid_nav["shading"] = {"weighted_normals": True}
@@ -440,7 +960,7 @@ def run_self_test() -> int:
         joined = " | ".join(r["problems"])
         assert expected_substr in joined, f"Case {name} missing '{expected_substr}' in: {joined}"
 
-    print(f"[test] check_parts.py PASS (1 positive fixture + {len(cases)} negative cases)")
+    print(f"[test] check_parts.py PASS (legacy, panel and depth-rule preflight, {len(cases)} legacy negative cases)")
     return 0
 
 
@@ -449,6 +969,10 @@ def main() -> int:
     ap.add_argument("parts_json", nargs="?", help="Path to parts.json (or project directory containing parts.json)")
     ap.add_argument("--json", action="store_true", help="Emit machine-readable JSON output")
     ap.add_argument("--skip-files", action="store_true", help="Validate JSON schema only without checking parts/*.py files")
+    ap.add_argument("--folds", action="store_true", help="Report the angle and direction of every crease")
+    ap.add_argument("--contacts", action="store_true",
+                    help="List corners that lie off the item their plane or line rule names, and the sheets whose "
+                         "edges pass through one another, deepest first (advisory: never fails)")
     ap.add_argument("--example", action="store_true", help="Print the minimal valid example parts.json and validate it")
     ap.add_argument("--test", action="store_true", help="Run offline self-test suite")
     args = ap.parse_args()
@@ -473,7 +997,8 @@ def main() -> int:
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
 
-    res = validate_parts(data, os.path.dirname(path), check_files=not args.skip_files)
+    res = validate_parts(data, os.path.dirname(path), check_files=not args.skip_files, report_folds=args.folds,
+                         report_contacts=args.contacts)
     if args.json:
         print(json.dumps(res, indent=2))
     else:

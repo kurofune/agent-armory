@@ -29,7 +29,7 @@ def test_real_hook_file_outside_the_store_is_flagged(home: Path) -> None:
     (home / ".claude/hooks/herdr-pane-label.py").write_text("x\n")
 
     assert _audit(home) == [
-        "unmanaged: ~/.claude/hooks/herdr-pane-label.py (move it into the store and link it, or list its owner)"
+        "unmanaged: ~/.claude/hooks/herdr-pane-label.py (move it into the store and run `armory apply`, or list its owner)"
     ]
 
 
@@ -48,7 +48,7 @@ def test_link_out_of_the_store_is_flagged(home: Path) -> None:
     assert _audit(home)[0].startswith("unmanaged: ~/.claude/hooks/x.sh")
 
 
-def test_chezmoi_copied_file_passes(home: Path) -> None:
+def test_armory_managed_copied_file_passes(home: Path) -> None:
     copied = home / ".claude/hooks/playwright-stray-cleanup.sh"
     copied.write_text("x\n")
 
@@ -76,8 +76,8 @@ def test_a_global_antigravity_hooks_file_outside_the_store_is_flagged(home: Path
     (home / ".gemini/config/mcp_config.json").write_text("{}\n")
 
     assert _audit(home) == [
-        "unmanaged: ~/.gemini/config/hooks.json (move it into the store and link it, or list its owner)",
-        "unmanaged: ~/.gemini/config/rules/style.md (move it into the store and link it, or list its owner)",
+        "unmanaged: ~/.gemini/config/hooks.json (move it into the store and run `armory apply`, or list its owner)",
+        "unmanaged: ~/.gemini/config/rules/style.md (move it into the store and run `armory apply`, or list its owner)",
     ]
 
 

@@ -1156,10 +1156,10 @@
         <section id="architecture" class="section">
           <h2>How armory fits together</h2>
           <p class="prose">
-            Nothing is duplicated across tools. You edit once in <code>~/.agents</code>, and <code>armory apply</code> (backed by chezmoi) creates relative symlinks into every enabled harness listed in <code>harnesses.toml</code>. On non-trivial work, a single line in <code>AGENTS.md</code> points the agent at <code>commander</code>, which opens only the one playbook and the few principles that task actually needs.
+            Nothing is duplicated across tools. You edit once in <code>~/.agents</code>, and <code>armory apply</code> deploys rules and skills with a SHA-256 manifest into every detected harness listed in <code>harnesses.toml</code> across macOS, Linux, and Windows. On non-trivial work, a single line in <code>AGENTS.md</code> points the agent at <code>commander</code>, which opens only the one playbook and the few principles that task actually needs.
           </p>
 
-          <div class="diagram-frame" role="img" aria-label="Architecture diagram showing AGENTS.md routing through commander to playbooks, principles, and skills, deployed via chezmoi to Claude Code, Codex, and Gemini">
+          <div class="diagram-frame" role="img" aria-label="Architecture diagram showing AGENTS.md routing through commander to playbooks, principles, and skills, deployed via armory apply to Claude Code, Codex, and Antigravity">
             <svg viewBox="0 0 760 278" xmlns="http://www.w3.org/2000/svg">
               <defs>
                 <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -1212,9 +1212,9 @@
               <line x1="325" y1="116" x2="325" y2="188" stroke="var(--rule-strong)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
 
               <rect x="12" y="194" width="410" height="70" rx="4" fill="var(--surface)" stroke="var(--rule-strong)" stroke-width="1.5"/>
-              <text x="26" y="217" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="500" fill="var(--ink)">armory apply (chezmoi + harnesses.toml)</text>
-              <text x="26" y="236" font-family="IBM Plex Sans, sans-serif" font-size="11.5" fill="var(--muted)">Relative symlinks into every enabled harness:</text>
-              <text x="26" y="253" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--ink)">~/.claude/   ~/.codex/   ~/.gemini/   ~/.local/bin/</text>
+              <text x="26" y="217" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="500" fill="var(--ink)">armory apply (uv + harnesses.toml)</text>
+              <text x="26" y="236" font-family="IBM Plex Sans, sans-serif" font-size="11.5" fill="var(--muted)">Cross-platform manifest deploy to detected harnesses:</text>
+              <text x="26" y="253" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--ink)">~/.claude/   ~/.codex/   ~/.gemini/</text>
             </svg>
           </div>
 
@@ -1245,15 +1245,15 @@
               </tr>
               <tr>
                 <td><code>harness/</code></td>
-                <td>Per-harness settings, hooks, statuslines, rules, and output styles (<code>claude/</code>, <code>codex/</code>, <code>secrets/</code>), plus the global <code>bd prime</code> template (<code>beads/</code>).</td>
+                <td>Shared global <code>bd prime</code> template (<code>beads/PRIME.md</code>) and Claude <code>ste-concise</code> output style.</td>
               </tr>
               <tr>
-                <td><code>home/</code></td>
-                <td>Chezmoi source root (<code>.chezmoiroot</code>) containing relative <code>symlink_*</code> entries and <code>.chezmoiscripts/</code> for Brewfile, skill links, the <code>bd prime</code> template link, Codex seed, and Claude plugins.</td>
+                <td><code>src/armory/</code></td>
+                <td>Stdlib-Python cross-platform <code>armory</code> CLI installed via <code>uv tool install --editable ~/.agents</code> (<code>apply</code>, <code>diff</code>, <code>doctor</code>, <code>uninstall</code>, <code>beads</code>, <code>bundle</code>, <code>publish</code>).</td>
               </tr>
               <tr>
-                <td><code>bin/</code> &amp; <code>scripts/</code></td>
-                <td><code>armory</code>, <code>bd</code>, and <code>bd-adopt</code> CLI helpers plus <code>bootstrap.sh</code>, freshness checkers, and the 228-test pytest suite.</td>
+                <td><code>scripts/</code></td>
+                <td>Skill updaters, leak-gated publisher, audits, and the cross-platform pytest suite.</td>
               </tr>
               <tr>
                 <td><code>CURRENT.md</code></td>
@@ -1433,13 +1433,13 @@
         <section id="operations" class="section">
           <h2>CLI and daily operations</h2>
           <p class="prose">
-            <code>bin/armory</code> is symlinked into <code>~/.local/bin/armory</code>. Treat <code>~/.claude</code>, <code>~/.codex</code>, and <code>~/.gemini</code> as generated output: edit files only inside <code>~/.agents</code>, test, diff, and apply.
+            <code>armory</code> is installed via <code>uv tool install --editable ~/.agents</code>. Edit files only inside <code>~/.agents</code>, then test, diff, and apply.
           </p>
 
           <div class="cmd-list">
             <div class="cmd-block">
               <div class="cmd-meta">
-                <span class="cmd-caption">Run the full verification suite (228 tests: slash-ref invariants, symlink checks, sandbox chezmoi bootstrap)</span>
+                <span class="cmd-caption">Run the verification suite (deploy, Beads modes, publish leak gate, and skill checks)</span>
                 <pre><code>armory test</code></pre>
               </div>
               <button type="button" class="copy-btn" data-copy="armory test">Copy</button>
@@ -1455,10 +1455,10 @@
 
             <div class="cmd-block">
               <div class="cmd-meta">
-                <span class="cmd-caption">Bootstrap a fresh macOS machine from a clean git clone</span>
-                <pre><code>~/.agents/scripts/bootstrap.sh</code></pre>
+                <span class="cmd-caption">Install the Armory CLI and deploy on macOS, Linux, or Windows from a fresh clone</span>
+                <pre><code>uv tool install --editable ~/.agents &amp;&amp; armory apply</code></pre>
               </div>
-              <button type="button" class="copy-btn" data-copy="~/.agents/scripts/bootstrap.sh">Copy</button>
+              <button type="button" class="copy-btn" data-copy="uv tool install --editable ~/.agents &amp;&amp; armory apply">Copy</button>
             </div>
 
             <div class="cmd-block">
@@ -1689,7 +1689,7 @@
           "On solo trunk + hold (full-stop), branch onto local unpushed review/<slug> before the first commit and keep the standalone bead (or enclosing epic, closing children at commit so bd ready advances) in_progress; PR-repo epics share one branch/PR unless separate PRs are requested.",
           "Confirm recorded real-surface proof and green checks cover the current diff (carry forward if diff did not move).",
           "Stage explicitly by path (never git add .), then inspect the full landing diff against base (git diff --cached <base>) for added comments; run no-comments once if any were added, otherwise log n/a.",
-          "Write a Conventional Commit (with bead ID), push trunk (or run PR create/watch/rebase/merge flow), and close the standalone bead or epic (+ bd dolt push) once landed."
+          "Write a Conventional Commit (with bead ID in shared .beads/ repos; omit in local-only repos), push trunk or run PR flow per repo policy, and close the bead (+ bd sync / bd dolt push only when a Dolt remote is configured)."
         ],
         tools: "no-comments, full-send, full-stop",
         exit: "Branch/commit/PR link, proof summary, comment/review status, and open follow-ups."

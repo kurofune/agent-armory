@@ -1,4 +1,0 @@
-{{ if ne .chezmoi.os "darwin" }}
-.claude/hooks/allow-sleep.sh
-.claude/hooks/prevent-sleep.sh
-{{ end }}

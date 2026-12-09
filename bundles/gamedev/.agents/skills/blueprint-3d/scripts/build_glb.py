@@ -23,6 +23,7 @@ import sys
 import tempfile
 import time
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Euler, Vector
@@ -36,6 +37,9 @@ HUB_SCRIPTS = Path(__file__).resolve().parents[2] / "asset-pipeline" / "scripts"
 sys.path.insert(0, str(HUB_SCRIPTS))
 from lib.image_pixels import normalize_normal_rgb
 
+from bake_vertex_data import _collect_mesh_instances, read_accessor, read_glb, write_glb_atomic
+from check_parts import is_panels, needs_builder, panel_problems, paper_problems
+from sheet_coordinates import write_sheet_layer
 from blueprint_kit import BlueprintKit  # noqa: E402
 from check_assembly import run_assembly_check, total_findings  # noqa: E402
 
@@ -117,7 +121,7 @@ def _camera_backdrop_color(tree, color_input, lighting_rgb, camera_rgb):
     tree.links.new(mix.outputs[0], color_input)
 
 
-def setup_neutral_studio(scene, bounds, res=960, samples=32, preview_bg="dark"):
+def setup_neutral_studio(scene, bounds, res=960, samples=32, preview_bg="dark", key=None):
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     try:
@@ -164,7 +168,12 @@ def setup_neutral_studio(scene, bounds, res=960, samples=32, preview_bg="dark"):
     key_data.angle = math.radians(4.5)
     key_ob = bpy.data.objects.new("NeutralKey", key_data)
     scene.collection.objects.link(key_ob)
-    key_ob.location = center + Vector((-diag * 0.8, -diag * 0.9, diag * 1.1))
+    toward_key = Vector((-0.8, -0.9, 1.1))
+    if key is not None:
+        if len(key) != 3 or not all(math.isfinite(x) for x in key) or not any(key):
+            raise ValueError("preview_key must be a nonzero [x, y, z] direction toward the key light")
+        toward_key = Vector(key).normalized() * toward_key.length
+    key_ob.location = center + toward_key * diag
     key_ob.rotation_euler = (center - key_ob.location).to_track_quat("-Z", "Y").to_euler()
 
     fill_data = bpy.data.lights.new("NeutralFill", type="AREA")
@@ -174,6 +183,8 @@ def setup_neutral_studio(scene, bounds, res=960, samples=32, preview_bg="dark"):
     fill_ob = bpy.data.objects.new("NeutralFill", fill_data)
     scene.collection.objects.link(fill_ob)
     fill_ob.location = center + Vector((diag * 0.95, -diag * 0.55, diag * 0.65))
+    if key is not None and toward_key.x > 0:
+        fill_ob.location.x = center.x - diag * 0.95
     fill_ob.rotation_euler = (center - fill_ob.location).to_track_quat("-Z", "Y").to_euler()
 
     bpy.ops.mesh.primitive_plane_add(size=diag * 3.0, location=(center.x, center.y, bmin.z - 0.002))
@@ -247,9 +258,9 @@ def parse_camera_spec(camera_arg, project_dir, parts_json=None):
     return out
 
 
-def render_previews(scene, bounds, out_dir, clay=False, hide_section=None, camera_views=None, preview_bg="dark"):
+def render_previews(scene, bounds, out_dir, clay=False, hide_section=None, camera_views=None, preview_bg="dark", key=None):
     os.makedirs(out_dir, exist_ok=True)
-    cam_ob, center, diag = setup_neutral_studio(scene, bounds, preview_bg=preview_bg)
+    cam_ob, center, diag = setup_neutral_studio(scene, bounds, preview_bg=preview_bg, key=key)
 
     saved_mats = []
     if clay:
@@ -323,6 +334,38 @@ def _read_glb_json(glb_path):
         if chunk_type != b"JSON":
             raise ValueError(f"First chunk is not JSON in {glb_path}")
         return json.loads(f.read(chunk_len).decode("utf-8"))
+
+
+def _checked_export_doc(path, parts_json):
+    if "papers" not in parts_json:
+        return _read_glb_json(path)
+    doc, blob = read_glb(Path(path))
+    for instance in _collect_mesh_instances(doc):
+        mesh = doc["meshes"][instance["mesh_idx"]]
+        transform = instance["world_mat"][:3, :3]
+        for index, prim in enumerate(mesh["primitives"]):
+            label = f"{instance['name']} primitive {index}"
+            attributes = prim["attributes"]
+            if "TEXCOORD_2" not in attributes:
+                raise ValueError(f"{label}: missing TEXCOORD_2")
+            pos = read_accessor(doc, blob, attributes["POSITION"]).astype(float)
+            uv = read_accessor(doc, blob, attributes["TEXCOORD_2"]).astype(float)
+            if uv.shape != (len(pos), 2) or not np.isfinite(uv).all():
+                raise ValueError(f"{label}: expected a finite TEXCOORD_2 pair per position")
+            if prim.get("mode", 4) != 4:
+                raise ValueError(f"{label}: expected triangles")
+            indices = read_accessor(doc, blob, prim["indices"]) if "indices" in prim else np.arange(len(pos))
+            tris = indices.reshape(-1, 3)
+            p, q, r = pos[tris].transpose(1, 0, 2)
+            area2 = np.linalg.norm(np.cross((q - p) @ transform.T, (r - p) @ transform.T), axis=1)
+            a, b, c = uv[tris].transpose(1, 0, 2)
+            u, v = b - a, c - a
+            uv_area2 = np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0])
+            bad = np.flatnonzero(~np.isclose(uv_area2, area2, rtol=0.01, atol=0))
+            if len(bad):
+                i = bad[0]
+                raise ValueError(f"{label}, triangle {i}: sheet area {uv_area2[i]/2:g} vs 3D area {area2[i]/2:g} m²")
+    return doc
 
 
 def _resize_export_copy(image, source, cap, is_normal):
@@ -428,6 +471,16 @@ def _gltf_export_kwargs(filepath, image_format, jpeg_quality=90):
         export_cameras=False,
     )
     return {k: v for k, v in kw.items() if k in props or k == "filepath"}
+
+
+def _export_selected_glb(path, parts_json, image_format, jpeg_quality, max_tex_size):
+    if "papers" in parts_json:
+        for ob in bpy.context.selected_objects:
+            if ob.type == "MESH":
+                write_sheet_layer(ob.data, ob.matrix_world.to_3x3())
+    with _downscaled_export_images(max_tex_size):
+        bpy.ops.export_scene.gltf(**_gltf_export_kwargs(str(path), image_format, jpeg_quality))
+    return _checked_export_doc(path, parts_json)
 
 
 def _build_scene_nav_bvh(parts_json, only_sections=None):
@@ -895,11 +948,8 @@ def export_sectioned_glb(parts_json, out_path, only_sections=None, image_format=
         os.makedirs(os.path.dirname(abs_out), exist_ok=True)
         tmp_out = f"{abs_out}.tmp.{os.getpid()}.glb"
 
-        kw = _gltf_export_kwargs(tmp_out, image_format, jpeg_quality=jpeg_quality)
         try:
-            with _downscaled_export_images(max_tex_size):
-                bpy.ops.export_scene.gltf(**kw)
-            doc = _read_glb_json(tmp_out)
+            doc = _export_selected_glb(tmp_out, parts_json, image_format, jpeg_quality, max_tex_size)
             exported_names = {n.get("name") for n in doc.get("nodes", [])}
             missing = sorted(expected_nodes - exported_names)
             if missing:
@@ -995,10 +1045,7 @@ def export_kit_sections(parts_json, out_dir, only_sections=None, image_format="A
 
                 sec_file = f"{sec}.glb"
                 sec_path = os.path.join(stage_dir, sec_file)
-                kw = _gltf_export_kwargs(sec_path, image_format, jpeg_quality=jpeg_quality)
-                with _downscaled_export_images(max_tex_size):
-                    bpy.ops.export_scene.gltf(**kw)
-                doc = _read_glb_json(sec_path)
+                doc = _export_selected_glb(sec_path, parts_json, image_format, jpeg_quality, max_tex_size)
                 exported_names = {n.get("name") for n in doc.get("nodes", [])}
                 missing = sorted(expected_nodes - exported_names)
                 if missing:
@@ -1063,15 +1110,72 @@ def export_kit_sections(parts_json, out_dir, only_sections=None, image_format="A
             shutil.rmtree(stage_dir, ignore_errors=True)
 
 
+def _finish_paper_sections(kit, sections):
+    deps = bpy.context.evaluated_depsgraph_get()
+    for sec in sections:
+        spec = kit.P["parts"][sec]
+        overrides = spec.get("paper_overrides", {})
+        col = bpy.data.collections.get(sec)
+        meshes = [o for o in col.all_objects if o.type == "MESH" and not o.hide_render] if col else []
+        unknown = overrides.keys() - {ob.name for ob in meshes}
+        if unknown:
+            raise ValueError(f"{sec}.paper_overrides: unknown mesh names {sorted(unknown)}")
+        for ob in meshes:
+            if ob.modifiers:
+                evaluated = ob.evaluated_get(deps)
+                mesh = bpy.data.meshes.new_from_object(evaluated, preserve_all_data_layers=True, depsgraph=deps)
+                ob.modifiers.clear()
+                ob.data = mesh
+            elif ob.data.users > 1:
+                ob.data = ob.data.copy()
+            name = overrides.get(ob.name, spec["paper"])
+            material = kit.mat(name)
+            if material.name != name:
+                raise ValueError(f"{sec}/{ob.name}: expected material {name!r}, got {material.name!r}")
+            ob.data.materials.clear()
+            ob.data.materials.append(material)
+            if not ob.data.uv_layers:
+                write_sheet_layer(ob.data, ob.matrix_world.to_3x3())
+
+
+def _build_panel(ctx, section, item):
+    name = f"{ctx.part}__{item['id']}"
+    env = section["envelope"]
+    problems = panel_problems(item, (env["min"], env["max"]), ctx.P.get("tolerance", 0.01),
+                              ctx.P.get("min_fold_deg", 10))
+    if problems:
+        raise ValueError(f"{name}: " + "; ".join(problems))
+    bm = bmesh.new()
+    try:
+        vertices = {key: bm.verts.new(point) for key, point in item["vertices"].items()}
+        faces = [bm.faces.new([vertices[key] for key in loop]) for loop in item["faces"]]
+        bm.normal_update()  # triangulate projects each face along its normal, which a new face lacks
+        bmesh.ops.triangulate(bm, faces=faces)
+        bm.normal_update()
+        mesh = bpy.data.meshes.new(name)
+        bm.to_mesh(mesh)
+    finally:
+        bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    if obj.name != name:
+        raise ValueError(f"{name}: Blender assigned {obj.name!r}; use a unique, shorter object name")
+    ctx.kit.finalize_object(obj, ctx.part, section.get("material"), smooth_angle_deg=0)
+
+
 def build_project(project_dir, only_sections=None):
     project_dir = os.path.abspath(project_dir)
     parts_path = os.path.join(project_dir, "parts.json")
     with open(parts_path, encoding="utf-8") as f:
         parts_json = json.load(f)
 
+    problems = paper_problems(parts_json, parts_json.get("parts") or {})
+    if problems:
+        raise ValueError("\n".join(problems))
     t0 = time.time()
     kit = BlueprintKit(project_dir, parts_json)
     scene = kit.new_scene()
+    for name in parts_json.get("papers", {}):
+        kit.mat(name)
     kit.ensure_root()
     ctx = BuildCtx(scene, kit, parts_json)
 
@@ -1093,19 +1197,27 @@ def build_project(project_dir, only_sections=None):
 
         for sec in targets:
             sec_path = os.path.join(parts_dir, f"{sec}.py")
-            if not os.path.isfile(sec_path):
-                raise FileNotFoundError(f"Declared section '{sec}' missing builder file {sec_path}")
-            spec = importlib.util.spec_from_file_location(sec, sec_path)
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
+            section = parts_json["parts"][sec]
+            items = section.get("items", [])
             ctx.part = sec
             t1 = time.time()
-            mod.build(ctx)
-            print(f"[build] {sec}.py: {time.time() - t1:.2f}s")
+            if os.path.isfile(sec_path):
+                spec = importlib.util.spec_from_file_location(sec, sec_path)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                mod.build(ctx)
+            elif needs_builder(items):
+                raise FileNotFoundError(f"Declared section '{sec}' missing builder file {sec_path}")
+            for item in items:
+                if is_panels(item):
+                    _build_panel(ctx, section, item)
+            print(f"[build] {sec}: {time.time() - t1:.2f}s")
     finally:
         if added_sys_path and parts_dir in sys.path:
             sys.path.remove(parts_dir)
 
+    if "papers" in parts_json:
+        _finish_paper_sections(kit, targets)
     print(f"[build] built {len(targets)} section(s) in {time.time() - t0:.2f}s")
     return scene, parts_json
 
@@ -1200,6 +1312,130 @@ def _test_texture_exports(parts_json, tmp):
     print(f"[test] embedded JPEG bytes at qualities 10 and 95: {jpeg_sizes}")
 
 
+def _test_paper_export(fixture, tmp):
+    _, parts = build_project(fixture, only_sections={"10_base"})
+    parts["papers"] = {"kraft": {"base_color": [0.6, 0.3, 0.1]}, "linen": {"base_color": [0.8, 0.85, 0.9]}}
+    parts["parts"]["10_base"].update(paper="kraft", paper_overrides={"strip": "linen"})
+    kit = BlueprintKit(fixture, parts)
+    kit.add_box("10_base", "box", (0, 0, 0), (2, 3, 4), "kraft", bevel=0)
+    mesh = bpy.data.meshes.new("strip")
+    mesh.from_pydata([(x, y, z) for y, z in ((0, 0), (1, 0), (1, 2)) for x in (0, 1)],
+                     [], [(0, 1, 3), (0, 3, 2), (2, 3, 5, 4)])
+    strip = bpy.data.objects.new("strip", mesh)
+    kit.col("10_base").objects.link(strip)
+    strip.scale = (2, 3, 4)
+    parent = bpy.data.objects.new("construction_frame", None)
+    kit.col("10_base").objects.link(parent)
+    parent.scale = (2, 1, 1)
+    strip.parent = parent
+    _finish_paper_sections(kit, ["10_base"])
+    path = Path(tmp) / "paper.glb"
+    export_sectioned_glb(parts, path, only_sections={"10_base"})
+    doc, blob = read_glb(path)
+    assert not doc.get("images") and not doc.get("textures")
+    materials = doc["materials"]
+    assert {m["name"] for m in materials} == set(parts["papers"])
+    for m in materials:
+        colour = m["pbrMetallicRoughness"]["baseColorFactor"]
+        assert np.allclose(colour[:3], parts["papers"][m["name"]]["base_color"])
+    for inst in _collect_mesh_instances(doc):
+        prim, = doc["meshes"][inst["mesh_idx"]]["primitives"]
+        name = inst["name"]
+        assert materials[prim["material"]]["name"] == ("linen" if name == "strip" else "kraft")
+        attrs = prim["attributes"]
+        pos = read_accessor(doc, blob, attrs["POSITION"]) @ inst["world_mat"][:3, :3].T
+        uv = read_accessor(doc, blob, attrs["TEXCOORD_2"]).astype(float)
+        if name == "strip":
+            flat = np.column_stack((pos[:, 0], pos[:, 1] - pos[:, 2]))
+            assert np.allclose(np.linalg.norm(uv[:, None] - uv, axis=2),
+                               np.linalg.norm(flat[:, None] - flat, axis=2), atol=1e-6)
+        if name == "box":
+            indices = read_accessor(doc, blob, prim["indices"]).reshape(-1, 3)
+            assert len(indices) == 12
+            for i, j, k in indices:
+                for a, b in ((i, j), (j, k), (k, i)):
+                    assert np.isclose(np.linalg.norm(uv[b] - uv[a]), np.linalg.norm(pos[b] - pos[a]))
+            assert len(np.unique(np.round(uv, 5), axis=0)) > 8
+
+    broken = Path(tmp) / "invalid-sheet.glb"
+    for invalid in ("distorted", "nonfinite", "missing"):
+        doc, blob = read_glb(path)
+        strip_node = next(n for n in doc["nodes"] if n["name"] == "strip")
+        attrs = doc["meshes"][strip_node["mesh"]]["primitives"][0]["attributes"]
+        if invalid == "missing":
+            del attrs["TEXCOORD_2"]
+        else:
+            acc = doc["accessors"][attrs["TEXCOORD_2"]]
+            view = doc["bufferViews"][acc["bufferView"]]
+            for i in range(acc["count"]):
+                offset = view.get("byteOffset", 0) + acc.get("byteOffset", 0) + i * view.get("byteStride", 8)
+                struct.pack_into("<2f", blob, offset, 0, 0 if invalid == "distorted" else math.nan)
+        write_glb_atomic(broken, doc, blob)
+        try:
+            _checked_export_doc(broken, parts)
+        except ValueError as error:
+            assert "strip primitive" in str(error), str(error)
+        else:
+            raise AssertionError(f"Export accepted {invalid} sheet coordinates")
+
+
+def _test_panel_export(tmp):
+    from check_panel_mesh import check_model
+
+    project = Path(tmp) / "tent"
+    shutil.copytree(Path(TOOLS_DIR) / "fixtures" / "tent", project)
+    _, blueprint = build_project(project)
+    obj = bpy.data.objects["10_cover__tent"]
+    assert len(obj.data.vertices) == 7 and len(obj.data.polygons) == 7
+    assert all(len(p.vertices) == 3 and not p.use_smooth for p in obj.data.polygons)
+    assert total_findings(run_assembly_check(blueprint)) == 0
+    glb = project / "tent.glb"
+    doc = export_sectioned_glb(blueprint, glb)
+    prim, = doc["meshes"][0]["primitives"]
+    assert "TEXCOORD_2" in prim["attributes"]
+    assert doc["materials"][prim["material"]]["name"] == "canvas"
+    assert not check_model(blueprint, glb)
+
+    wall = Path(tmp) / "wall"
+    wall.mkdir()
+    reflex = json.loads(json.dumps(blueprint))
+    reflex["parts"]["10_cover"]["items"] = [{
+        "id": "skirt", "kind": "panels",
+        "vertices": {"a": [0, -0.3, 1.0], "b": [0, -0.16, 0.8], "c": [0, -0.1, 0.78], "d": [0, 0.03, 0.9], "e": [0, 0.3, 0.97]},
+        "faces": [["a", "b", "c", "d", "e"]],
+        "free_edges": [["a", "b"], ["b", "c"], ["c", "d"], ["d", "e"], ["e", "a"]],
+    }]
+    (wall / "parts.json").write_text(json.dumps(reflex))
+    build_project(wall)
+    export_sectioned_glb(reflex, wall / "wall.glb")
+    assert not check_model(reflex, wall / "wall.glb"), "a reflex corner must not fold a triangle back over its face"
+
+    blueprint["min_fold_deg"] = 100
+    (project / "parts.json").write_text(json.dumps(blueprint))
+    try:
+        build_project(project)
+    except ValueError as error:
+        assert "(minimum 100°)" in str(error), error
+    else:
+        raise AssertionError("builder missed blueprint fold minimum")
+    section = blueprint["parts"]["10_cover"]
+    section["items"][0]["min_fold_deg"] = 0
+    section.update(material="canvas")
+    del section["paper"]
+    blueprint["materials"] = blueprint.pop("papers")
+    section["items"].append({"id": "pole"})
+    (project / "parts.json").write_text(json.dumps(blueprint))
+    (project / "parts").mkdir()
+    (project / "parts" / "10_cover.py").write_text(
+        'def build(ctx):\n    ctx.kit.add_box(ctx.part, "pole", (-.01,-.01,0), (.01,.01,1), "canvas", bevel=0)\n'
+    )
+    build_project(project)
+    doc = export_sectioned_glb(blueprint, glb)
+    assert {i["name"] for i in _collect_mesh_instances(doc)} == {"10_cover__tent", "pole"}
+    assert bpy.data.objects["10_cover__tent"].data.materials[0].name == "canvas"
+    assert not check_model(blueprint, glb)
+
+
 def run_self_test() -> int:
     fixture = os.path.join(TOOLS_DIR, "fixtures", "example")
     with tempfile.TemporaryDirectory() as tmp:
@@ -1214,6 +1450,7 @@ def run_self_test() -> int:
         # Measure nav BEFORE export so extras.walkable=true is written into the GLB
         nav_measured = measure_nav_data(parts_json)
         doc = export_sectioned_glb(parts_json, out_glb)
+        assert all("TEXCOORD_2" not in p["attributes"] for m in doc["meshes"] for p in m["primitives"])
         nav_written = write_nav_json(nav_measured, out_nav, parts_path=os.path.join(fixture, "parts.json"), glb_path=out_glb)
 
         node_map = {n.get("name"): n for n in doc.get("nodes", [])}
@@ -1247,6 +1484,8 @@ def run_self_test() -> int:
 
         _test_texture_exports(parts_json, tmp)
         _test_preview_backdrops(parts_json["bounds"])
+        _test_paper_export(fixture, tmp)
+        _test_panel_export(tmp)
 
         # Atomic protection: a broken build must NOT overwrite an existing valid GLB
         bad_proj = os.path.join(tmp, "bad_proj")
@@ -1258,7 +1497,7 @@ def run_self_test() -> int:
         assert total_findings(bad_summary) > 0, "Expected broken build to fail check"
         assert open(out_glb, "rb").read() == good_bytes, "Existing GLB should remain untouched"
 
-    print("[test] build_glb.py PASS (fixture build, cutaway+socket+walkable GLB, --export-nav, --export-kit reassembly, --only, atomic failure guard)")
+    print("[test] build_glb.py PASS (fixture build, cutaway+socket+walkable GLB, --export-nav, --export-kit reassembly, --only, paper strip and box, atomic failure guard)")
     return 0
 
 
@@ -1267,7 +1506,7 @@ def main():
     ap = argparse.ArgumentParser(description="Build, BVH-check, preview, and export a blueprint-3d project in headless Blender.")
     ap.add_argument("project_dir", nargs="?", help="Directory containing parts.json and parts/*.py")
     ap.add_argument("--only", action="append", default=None, help="Build/check only the named section ID (repeatable)")
-    ap.add_argument("--check", action="store_true", help="Run BVH assembly checks (fails exit 1 on findings unless --no-fail)")
+    ap.add_argument("--check", action="store_true", help="Check the BVH assembly and, for paper builds, the exported sheet coordinates")
     ap.add_argument("--fail-on-check", action="store_true", help="Backwards-compatible alias (already default when --check is set)")
     ap.add_argument("--no-fail", action="store_true", help="Report --check findings without aborting export or exiting non-zero")
     ap.add_argument("--export", default="", help="Output GLB path (relative to project_dir or absolute)")
@@ -1303,6 +1542,10 @@ def main():
         if fails > 0 and not args.no_fail:
             sys.exit(f"Assembly check failed with {fails} total finding(s) — export aborted to protect existing GLB")
 
+        if "papers" in parts_json and not (args.export or args.export_kit):
+            with tempfile.TemporaryDirectory() as tmp:
+                export_sectioned_glb(parts_json, os.path.join(tmp, "check.glb"), only_sections=only)
+
     nav_measured = None
     if args.export_nav:
         nav_measured = measure_nav_data(parts_json, only_sections=only)
@@ -1336,11 +1579,11 @@ def main():
 
     if args.clay:
         clay_dir = args.clay if os.path.isabs(args.clay) else os.path.join(project_dir, args.clay)
-        render_previews(scene, parts_json["bounds"], clay_dir, clay=True, hide_section=args.cutaway_preview or None, camera_views=camera_views or None, preview_bg=args.preview_bg)
+        render_previews(scene, parts_json["bounds"], clay_dir, clay=True, hide_section=args.cutaway_preview or None, camera_views=camera_views or None, preview_bg=args.preview_bg, key=parts_json.get("preview_key"))
 
     if args.preview:
         prev_dir = args.preview if os.path.isabs(args.preview) else os.path.join(project_dir, args.preview)
-        render_previews(scene, parts_json["bounds"], prev_dir, clay=False, hide_section=args.cutaway_preview or None, camera_views=camera_views or None, preview_bg=args.preview_bg)
+        render_previews(scene, parts_json["bounds"], prev_dir, clay=False, hide_section=args.cutaway_preview or None, camera_views=camera_views or None, preview_bg=args.preview_bg, key=parts_json.get("preview_key"))
 
 
 if __name__ == "__main__":

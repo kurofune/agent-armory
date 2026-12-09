@@ -195,6 +195,8 @@ def leaks(out: Path, files: list[str], metadata: dict[str, str], manifest: Manif
     for where, text in metadata.items():
         scan(where, text)
     for name in files:
+        if name == "personal" or name.startswith("personal/"):
+            found.append(f"{name} (path): private personal/ overlay must never be published")
         path = out / name
         scan(f"{name} (path)", name)
         if path.is_symlink():
@@ -322,8 +324,31 @@ def publish(out: Path, url: str | None, push: bool, check: bool, expect_tree: st
     return 0
 
 
+def status(url: str | None) -> int:
+    """Print one line: how many commits to the published paths the public copy is behind the store's HEAD."""
+    manifest = load_manifest(STORE, "HEAD")
+    url = url or manifest.target.url
+    with tempfile.TemporaryDirectory(prefix="armory-status-") as tmp:
+        probe = Path(tmp)
+        git(probe, "init", "-q")
+        if git(probe, "fetch", "-q", "--depth", "1", url, f"refs/heads/{manifest.target.branch}", check=False).returncode != 0:
+            print(f"mirror: {url} has no {manifest.target.branch} to read; nothing is published yet, or it cannot be reached")
+            return 1
+        subject, when = git(probe, "log", "-1", "--format=%s%n%cs", "FETCH_HEAD").stdout.splitlines()
+    synced = subject.removeprefix("sync: armory ")
+    if synced == subject or git(STORE, "cat-file", "-e", f"{synced}^{{commit}}", check=False).returncode != 0:
+        raise PublishError(f"the tip of {url} ({subject!r}) names no commit of this store")
+    behind = int(git(STORE, "rev-list", "--count", f"{synced}..HEAD", "--", *manifest.include).stdout)
+    if behind:
+        print(f"mirror: {url} is {behind} commit{'s'[:behind != 1]} behind (last sync {synced}, {when}); `armory publish` shows what would go out")
+    else:
+        print(f"mirror: {url} is up to date (last sync {synced}, {when})")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="armory publish", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--status", action="store_true", help="say how far the public copy is behind; export nothing")
     parser.add_argument("--push", action="store_true")
     parser.add_argument("--no-check", action="store_true")
     parser.add_argument("--out", type=Path)
@@ -331,6 +356,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--expect-tree")
     args = parser.parse_args(argv)
     try:
+        if args.status:
+            return status(args.target)
         if args.out is None:
             with tempfile.TemporaryDirectory(prefix="armory-publish-") as tmp:
                 return publish(Path(tmp), args.target, args.push, not args.no_check, args.expect_tree)

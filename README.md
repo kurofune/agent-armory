@@ -1,11 +1,11 @@
 # Agent Armory
 
-**One git-tracked store at `~/.agents` for Claude Code, Codex, and Gemini/Antigravity.**  
-Shared rules, a playbook router, 28 skills, 24 engineering principles, and opt-in project bundles — deployed via `chezmoi` so harness directories stay disposable.
+**One git-tracked store at `~/.agents` for Claude Code, Codex, and Antigravity (`agy` / T3 Code).**  
+Shared rules, a playbook router, 28 skills, 24 engineering principles, and opt-in project bundles — deployed across macOS, Linux, and Windows by a single stdlib-Python `armory` CLI via `uv`.
 
 [![Interactive Field Manual](https://img.shields.io/badge/Field_Manual-Live_Reference-1E4E8C?style=flat-square)](https://kurofune.github.io/agent-armory/REFERENCE.html)
-[![Harnesses](https://img.shields.io/badge/Harnesses-Claude_Code_%C2%B7_Codex_%C2%B7_Gemini-2A3746?style=flat-square)](#whats-inside)
-[![Platform](https://img.shields.io/badge/Platform-macOS_%2B_Homebrew-2A3746?style=flat-square)](#install)
+[![Harnesses](https://img.shields.io/badge/Harnesses-Claude_Code_%C2%B7_Codex_%C2%B7_Antigravity-2A3746?style=flat-square)](#whats-inside)
+[![Platform](https://img.shields.io/badge/Platform-macOS_%C2%B7_Linux_%C2%B7_Windows-2A3746?style=flat-square)](#install)
 [![License: MIT](https://img.shields.io/badge/License-MIT-8C560B?style=flat-square)](LICENSE)
 
 <br>
@@ -13,14 +13,14 @@ Shared rules, a playbook router, 28 skills, 24 engineering principles, and opt-i
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg">
-  <img alt="Agent Armory architecture: ~/.agents deploys globally to ~/.claude, ~/.codex, and ~/.gemini via chezmoi, and attaches opt-in bundles per repository." src="docs/assets/architecture-dark.svg" width="100%">
+  <img alt="Agent Armory architecture: ~/.agents deploys globally to ~/.claude, ~/.codex, and ~/.gemini via armory apply, and attaches opt-in bundles per repository." src="docs/assets/architecture-dark.svg" width="100%">
 </picture>
 
 ---
 
 ## Interactive Field Manual
 
-Browse all **9 playbooks**, **28 skills**, **24 principles**, and the interactive *"What are you doing right now?"* workflow picker in the live Field Manual (or locally with `open ~/.agents/REFERENCE.html`):
+Browse all **9 playbooks**, **28 skills**, **24 principles**, and the interactive *"What are you doing right now?"* workflow picker in the live Field Manual (or open `REFERENCE.html` locally):
 
 <a href="https://kurofune.github.io/agent-armory/REFERENCE.html">
   <img alt="Armory Field Manual preview — click to open the interactive reference" src="docs/assets/reference-preview.png" width="100%">
@@ -32,27 +32,63 @@ Browse all **9 playbooks**, **28 skills**, **24 principles**, and the interactiv
 
 | Layer | What you get | How it loads |
 |---|---|---|
-| **Global rules** ([`AGENTS.md`](AGENTS.md)) | Shared working contract: verify before claiming, cite `file:line`, Conventional Commits, visual proof on UI/art work | Linked to `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` |
+| **Global rules** ([`AGENTS.md`](AGENTS.md)) | Shared working contract: verify before claiming, cite `file:line`, Conventional Commits, visual proof on UI/art work | Merged into `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` via marked `<!-- armory:begin/end -->` blocks (your existing rules stay intact) |
 | **Commander** ([`skills/commander/`](skills/commander/SKILL.md)) | Task router that dispatches engineering work to **9 playbooks** (`bug-fix`, `feature`, `refactoring`, `investigation`, `perf`, `prototype`, `multi-phase-plan`, `figure-it-out`, `ship`) | Automatic pointer in `AGENTS.md`; playbooks load on demand |
-| **28 global skills** ([`skills/`](skills/)) | Standout workflows: `council` (multi-model review), `review-loop`, `full-send`, `full-stop`, `grilling`, `handoff`, `blast-radius`, `arena`, `no-comments`, `playwright-cli`, `frontend-design` | Symlinked into every enabled harness in [`harnesses.toml`](harnesses.toml) |
+| **28 global skills** ([`skills/`](skills/)) | Standout workflows: `council` (multi-model review), `review-loop`, `full-send`, `full-stop`, `grilling`, `handoff`, `blast-radius`, `arena`, `no-comments`, `playwright-cli`, `frontend-design` | One live source in `~/.agents/skills/`: Codex reads it natively; Claude Code and Antigravity link per-skill directories (POSIX symlinks on macOS/Linux, NTFS junctions via `mklink /J` on Windows — no Developer Mode required, automatic copy fallback on non-NTFS) |
 | **24 principles** ([`principles/`](principles/INDEX.md)) | Focused engineering notes + TypeScript guide cited directly by playbooks (`prove-it-works`, `root-cause-fixes`, `model-the-domain`, `separate-before-serializing-shared-state`, …) | Plain markdown; zero idle prompt cost until referenced |
-| **Opt-in bundles** ([`bundles/`](bundles/README.md)) | Domain kits attached per repo so they never bloat everyday sessions. Ships with **`gamedev`** (3D/2D `asset-pipeline`, blind `art-review`, `blueprint-3d`, Tripo), **`elevenlabs`** (audio skills), **`fal`** (the `fal-ai` MCP server) and **`runpod`** (GPU and serverless skills) | Opt-in per project via `armory bundle <name>` |
+| **Opt-in bundles** ([`bundles/`](bundles/README.md)) | Domain kits attached per repo so they never bloat everyday sessions: **`gamedev`**, **`elevenlabs`**, **`fal`**, and **`runpod`** | Opt-in per project via `armory bundle <name>` |
 
 ---
 
-## Install
+## Install (macOS, Linux, Windows)
 
-> [!WARNING]
-> **Read before running `bootstrap.sh`:**
-> - **Platform:** macOS with Homebrew is supported today (Linux hooks are guarded via [`.chezmoiignore`](home/.chezmoiignore); ensure `~/.local/bin` is on `PATH`).
-> - **Replaces harness configs (with backup & prompt):** `chezmoi apply` deploys `~/.claude/settings.json`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, hooks, and skills. Any pre-existing unmanaged files are listed, backed up to `~/.agents-backup-<timestamp>/`, and confirmed before replacing (pass `--yes` for unattended runs).
-> - **Opinionated defaults:** [`AGENTS.md`](AGENTS.md) instructs agents to commit, push, and enable auto-merge once gates are green (unless told to hold), and [`home/dot_claude/private_settings.json`](home/dot_claude/private_settings.json) enables `defaultMode: "auto"`, `skipDangerousModePermissionPrompt: true`, and `remoteControlAtStartup: true`. `bootstrap.sh` also runs `brew bundle` from [`Brewfile`](Brewfile) and disables Claude-in-Chrome in `~/.claude.json`. **Edit those files first if you want different defaults.**
-> - **Fixed store path & opt-in GUI secrets:** The store must live at `~/.agents`. No macOS login LaunchAgent is installed by default; run `armory secrets-gui enable` later if you want Dock-launched GUI apps to inherit `~/.config/agents/secrets.env`.
+**Prerequisites:** `git` and [`uv`](https://docs.astral.sh/uv/getting-started/installation/) (no Homebrew, no `chezmoi`, no admin rights or Windows Developer Mode required).
+
+> [!NOTE]
+> **If `~/.agents` already exists** (for example from `npx skills -g`), move it aside before cloning: `mv ~/.agents ~/.agents.bak`.
+>
+> **Safe by default:** `armory apply` only deploys to harnesses already installed on your machine (pass `--all-harnesses` or `--harness claude` to force one), leaves your `~/.claude/settings.json` and `~/.codex/config.toml` untouched, preserves any existing rules in `CLAUDE.md`/`AGENTS.md`/`GEMINI.md`, and removes only Armory-owned content on `armory uninstall`.
+>
+> **Windows note:** Core installation (`uv tool install`, `armory apply`, rules merging, NTFS directory junctions for skills, `armory doctor`, `armory uninstall`) needs no Admin rights or Developer Mode (and falls back to copies automatically on non-NTFS volumes). `armory bundle` still creates directory symlinks (requiring Developer Mode on Windows until the follow-up bundle redesign), real-`bd` setup tests run where `bd` is installed, and some third-party skill helper scripts still assume POSIX shells.
+>
+> **Uninstall note:** `armory uninstall` removes Armory rule blocks, skill links, and unmodified managed files without touching `~/.agents/`. Codex will continue discovering skills natively if `~/.agents/skills/` stays on disk; move or delete `~/.agents` to disable Codex discovery too.
+
+### macOS & Linux
 
 ```sh
 git clone https://github.com/kurofune/agent-armory.git ~/.agents
-~/.agents/scripts/bootstrap.sh
+uv tool install --editable ~/.agents
+uv tool update-shell
+armory apply
+armory doctor
 ```
+
+### Windows (PowerShell)
+
+```powershell
+git clone https://github.com/kurofune/agent-armory.git $HOME\.agents
+uv tool install --editable $HOME\.agents
+uv tool update-shell
+armory apply
+armory doctor
+```
+
+---
+
+## Beads (`bd`) — optional persistent task tracking & memory
+
+The Armory works without Beads. When you want persistent graph task tracking and cross-session memory (`bd remember`), install `bd` once per machine:
+
+- **macOS:** `brew install beads`
+- **Linux:** `curl -fsSL https://raw.githubusercontent.com/steveyegge/beads/main/scripts/install.sh | bash`
+- **Windows (PowerShell):** `irm https://raw.githubusercontent.com/steveyegge/beads/main/install.ps1 | iex` *(or `npm install -g @beads/bd`)*
+
+Then pick one of two explicit per-repo modes (everyday work uses plain `bd`):
+
+| Mode | Command | What it does |
+|---|---|---|
+| **Shared team repo** | `armory beads team` | Runs `bd init --skip-agents --role maintainer --non-interactive`, disables drifting JSONL export, activates hooks per-user/per-clone so teammates without `bd` never see hook errors. Teammates on fresh clones run `bd bootstrap --yes` and sync with `bd sync`. |
+| **Private local-only on a shared repo** | `armory beads local` | Runs `bd init --stealth --skip-agents --skip-hooks --role maintainer --non-interactive --remote=`, sets `dolt.local-only=true` (disabling `bd dolt push`/`bd sync`), writes an untracked `.beads/PRIME.md` forbidding pushes and bead IDs in commits, and leaves `git status` 100% clean. |
 
 ---
 
@@ -60,13 +96,20 @@ git clone https://github.com/kurofune/agent-armory.git ~/.agents
 
 | Command | What it does |
 |---|---|
-| `armory diff` / `armory apply` | Preview and deploy edits made inside `~/.agents` |
-| `armory bundle gamedev` | Attach a repo-scoped skill + MCP bundle to the current git repo |
-| `armory unbundle fal` | Take a bundle's skill links and MCP servers out of the current git repo |
-| `armory update` | Update global skills, bundle skills, Homebrew, and global npm (commits nothing) |
-| `armory test` | Run the full pytest suite covering bootstrap, apply, bundles, and publish |
-| `armory secrets-gui enable` | *(macOS, opt-in)* Install LaunchAgent so GUI apps inherit `~/.config/agents/secrets.env` |
+| `armory diff` / `armory apply` | Preview and deploy rules, skills, and Beads `PRIME.md` to detected harnesses |
+| `armory doctor` | Read-only check of tools, store layout, `bd` version, and harness parity |
+| `armory uninstall` | Strip Armory rule blocks and remove unmodified Armory-managed files |
+| `armory beads team` / `local` | Initialize shared team or private local-only Beads in the current git repo |
+| `armory bundle <name>` / `unbundle` | Attach or remove a repo-scoped skill + MCP bundle |
+| `armory update` | Update Armory global skills and locked bundles (`--system` also updates brew/npm) |
+| `armory test` | Run the pytest suite via `uv` |
 | `armory publish` | Dry-run (or `--push`) an allowlisted, leak-gated public mirror — see [`docs/publishing.md`](docs/publishing.md) |
+
+---
+
+## Personal workstation overlay (optional)
+
+If you maintain a private fork of Agent Armory and want your own workstation preferences (settings seeds, OS-filtered hooks, Brewfile, personal `AGENTS.md` addendum) restored across your own machines without ever leaking to a public mirror, place a `personal/manifest.toml` at the store root. `armory apply` layers it automatically when present, filters entries by `os` (`darwin`, `linux`, `windows`), and `armory publish` refuses to export `personal/`.
 
 ---
 
@@ -75,13 +118,13 @@ git clone https://github.com/kurofune/agent-armory.git ~/.agents
 | Path | Role |
 |---|---|
 | `AGENTS.md` | Cross-harness global operating rules |
+| `pyproject.toml` · `src/armory/` | Stdlib-Python cross-platform `armory` CLI |
 | `skills/` · `.skill-lock.json` | 28 global skills + Commander router and 9 playbooks |
 | `principles/` | 24 engineering principles + 1 TypeScript note |
 | `bundles/` | Repo-scoped opt-in skill & MCP bundles ([`bundles/README.md`](bundles/README.md)) |
-| `harness/` | Per-harness hooks, statusline, output styles, Codex rules, the global `bd prime` template, opt-in macOS secrets template |
-| `home/` | `chezmoi` source root (`.chezmoiroot`) deploying settings, symlinks, and bootstrap scripts |
-| `bin/` | CLI wrappers linked into `~/.local/bin` (`armory`, `bd`, `bd-adopt`) |
-| `scripts/` | `bootstrap.sh`, skill updaters, audits, `publish.py`, and pytest suites |
+| `harness/` | Shared global Beads `PRIME.md` template and `ste-concise` output style |
+| `harnesses.toml` | Data-only harness registry (Claude Code, Codex, Antigravity) |
+| `scripts/` | Skill updaters, audits, `publish.py`, and pytest suites |
 | `docs/` | Maintainer conventions, publishing guide ([`docs/publishing.md`](docs/publishing.md)), and README assets |
 
 ---

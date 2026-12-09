@@ -1,33 +1,44 @@
 # Agent harness registry.
 #
-# Adding a new agent (Gemini, Cursor, opencode, ...) means adding a block here.
-# No script changes. `home/.chezmoiscripts/run_20-link-skills.sh` reads this
-# file and reconciles each harness's skills directory against ~/.agents/skills.
+# Adding a new harness means adding a block here — no Python code changes.
+# `armory apply` reads this file and deploys global rules, skills, and
+# output styles to each enabled harness detected on the machine.
 #
-# home        absolute path, ~ allowed. The harness's config root.
-# skills_dir  path to the skills directory, relative to `home`. The relative
-#             symlink prefix is COMPUTED from this — never hardcode ../../.
-# skills      "*" for every skill in the store, or an explicit list:
-#             skills = ["frontend-design", "qa-ui"]
-# enabled     false = leave this harness completely untouched.
+# home              harness config root (~ allowed).
+# rules_file        filename for global instructions relative to `home`.
+# skills_dir        skills directory relative to `home`.
+# skills_mode       "native" (harness reads ~/.agents/skills directly) or "link" (per-skill dir symlink/junction).
+# output_styles_dir optional directory for output style markdown files.
+# detect_cmd        optional CLI binary on PATH that indicates this harness is installed.
+# skills            "*" for every skill in the store, or an explicit list.
+# enabled           false = leave this harness completely untouched.
 
 [claude]
-home       = "~/.claude"
-skills_dir = "skills"
-skills     = "*"
-enabled    = true
+home              = "~/.claude"
+rules_file        = "CLAUDE.md"
+skills_dir        = "skills"
+skills_mode       = "link"
+output_styles_dir = "output-styles"
+detect_cmd        = "claude"
+skills            = "*"
+enabled           = true
 
 [codex]
-home       = "~/.codex"
-skills_dir = "skills"
-skills     = "*"
-enabled    = true
+home        = "~/.codex"
+rules_file  = "AGENTS.md"
+skills_dir  = "skills"
+skills_mode = "native"
+detect_cmd  = "codex"
+skills      = "*"
+enabled     = true
 
-# Used by Antigravity: the app, T3 Code, and the `agy` CLI all read ~/.gemini/config.
-# The differing directory depth (~/.gemini/config/skills is one level deeper
-# than Claude/Codex) is handled by the computed relative prefix, not a special case.
+# Used by Antigravity: the app, T3 Code (via its skills -> ~/.gemini/config/skills link),
+# and the `agy` CLI all read ~/.gemini/config/skills and ~/.gemini/GEMINI.md.
 [gemini]
-home       = "~/.gemini"
-skills_dir = "config/skills"
-skills     = "*"
-enabled    = true
+home        = "~/.gemini"
+rules_file  = "GEMINI.md"
+skills_dir  = "config/skills"
+skills_mode = "link"
+detect_cmd  = "agy"
+skills      = "*"
+enabled     = true

@@ -9,7 +9,7 @@ The user is stepping away and wants this task finished end-to-end autonomously: 
 
 ## Autonomy grant
 
-- **Landing permission:** push to `main` (+ `bd dolt push` in `.beads/` repos) on solo trunk repos, or merge the PR once the gate passes on PR repos (including `--force-with-lease` on the task's own branch after rebasing).
+- **Landing permission:** push to `main` (+ `bd sync` / `bd dolt push` when `.beads/` uses a Dolt remote) on solo trunk repos, or merge the PR once the gate passes on PR repos (including `--force-with-lease` on the task's own branch after rebasing).
 - **Testing permission:** run whatever direct proof method the task needs (dev server, browser, simulator, CLI drive, screenshots) without stopping for ask-first rules. Still follow repo test commands and fixtures. Never bypass system/harness approval prompts or touch production/delete data.
 
 ## Steps

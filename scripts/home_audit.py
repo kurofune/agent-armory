@@ -2,9 +2,8 @@
 """Every hand-authored agent config file has one home: this store.
 
 Flags two kinds of drift:
-  unmanaged: a real file in a harness config location that is neither a link
-             into the store nor a chezmoi target (it would be lost on a fresh
-             machine, and its edits never reach git).
+  unmanaged: a real file in a harness config location that is neither tracked
+             in armory's manifest nor a link into the store.
   duplicate: one skill name in `skills/` and in a bundle's `.agents/skills/`.
 
     scripts/home_audit.py          # print findings; exit 1 when any
@@ -13,33 +12,48 @@ Flags two kinds of drift:
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 from pathlib import Path
 
+STORE_SRC = Path(__file__).resolve().parent.parent / "src"
+if str(STORE_SRC) not in sys.path:
+    sys.path.insert(0, str(STORE_SRC))
+
+from armory.deploy import load_manifest
+
 SURFACE = {
-    ".claude": ["CLAUDE.md", "statusline-command.sh", "hooks/*", "skills/*", "agents/*",
+    ".claude": ["CLAUDE.md", "statusline.py", "statusline-command.sh", "hooks/*", "skills/*", "agents/*",
                 "commands/*", "rules/*", "output-styles/*"],
     ".codex": ["AGENTS.md", "hooks.json", "rules/*", "prompts/*", "skills/*"],
     ".gemini": ["GEMINI.md", "config/skills/*", "config/skills.json", "config/hooks.json",
                 "config/rules/*", "config/rules.json"],
 }
-# Written by other tools, never hand-authored here.
 OWNED_ELSEWHERE = {
-    ".claude/hooks/herdr-agent-state.sh",  # Herdr's integration installer
+    ".claude/hooks/herdr-agent-state.sh",
     ".codex/herdr-agent-state.sh",
-    ".codex/skills/.system",  # Codex's bundled skills
-    ".claude/skills/.trash",  # Claude Code's removed-skill trash
+    ".codex/skills/.system",
+    ".claude/skills/.trash",
 }
 
 
-def chezmoi_targets() -> set[Path]:
-    try:
-        out = subprocess.run(["chezmoi", "managed", "--path-style", "absolute"],
-                             capture_output=True, text=True, check=True).stdout
-    except (OSError, subprocess.CalledProcessError):
-        return set()
-    return {Path(line) for line in out.splitlines() if line}
+def armory_targets(home: Path | None = None) -> set[Path]:
+    resolved_home = home or Path.home()
+    manifest = load_manifest(resolved_home)
+    targets: set[Path] = set()
+    for p_str in manifest.get("files", {}):
+        p = Path(p_str)
+        targets.add(p)
+        for parent in p.parents:
+            if parent == resolved_home:
+                break
+            targets.add(parent)
+    for p_str in manifest.get("marked_blocks", {}):
+        targets.add(Path(p_str))
+    for p_str in manifest.get("links", {}):
+        targets.add(Path(p_str))
+    for p_str in manifest.get("seeds", []):
+        targets.add(Path(p_str))
+    return targets
 
 
 def surface_entries(home: Path):
@@ -66,7 +80,7 @@ def unmanaged(home: Path, store: Path, managed: set[Path]) -> list[str]:
         rel = entry.relative_to(home).as_posix()
         if rel in OWNED_ELSEWHERE or links_into(entry, store) or entry in managed:
             continue
-        found.append(f"unmanaged: ~/{rel} (move it into the store and link it, or list its owner)")
+        found.append(f"unmanaged: ~/{rel} (move it into the store and run `armory apply`, or list its owner)")
     return found
 
 
@@ -87,7 +101,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.parse_args(argv)
     home = Path.home()
-    findings = audit(home, home / ".agents", chezmoi_targets())
+    findings = audit(home, home / ".agents", armory_targets(home))
     for line in findings:
         print(line)
     return 1 if findings else 0

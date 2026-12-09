@@ -60,7 +60,7 @@ def calls(world):
     return world["log"].read_text().splitlines()
 
 
-def test_updates_global_skills_then_every_locked_bundle_then_checks_upstream_paths_then_brew_then_npm(update_world):
+def test_updates_global_skills_then_every_locked_bundle_then_checks_upstream_paths(update_world):
     result = run_update(update_world)
     assert result.returncode == 0, result.stderr
     log = calls(update_world)
@@ -69,11 +69,18 @@ def test_updates_global_skills_then_every_locked_bundle_then_checks_upstream_pat
     assert [line.rsplit("/", 1)[-1] for line in bundles] == ["art", "gamedev"]
     assert all(" update -p -y " in line for line in bundles)
     assert log[3] == "upstream_paths"
+    assert len(log) == 4
+
+
+def test_update_with_system_flag_also_runs_brew_and_npm(update_world):
+    result = run_update(update_world, "--system")
+    assert result.returncode == 0, result.stderr
+    log = calls(update_world)
     assert [line.split(" @ ")[0] for line in log[4:]] == ["brew update", "brew upgrade", "npm update -g"]
 
 
 def test_a_failed_update_step_still_runs_the_rest(update_world):
-    result = run_update(update_world, FAIL="brew")
+    result = run_update(update_world, "--system", FAIL="brew")
     assert result.returncode != 0
     assert "brew" in result.stdout + result.stderr
     assert any(line.startswith("npm update -g") for line in calls(update_world))
@@ -250,26 +257,22 @@ def test_refuses_bundle_outside_a_git_repo(bundle_store, tmp_path):
 
 # ----------------------------------------------------------- apply/diff/test
 
-def test_apply_diff_and_test_delegate_to_chezmoi_and_uv(tmp_path):
+def test_test_delegates_to_uv(tmp_path):
     store = tmp_path / "store"
     store.mkdir()
     bindir = tmp_path / "bin"
     bindir.mkdir()
     log = tmp_path / "calls.log"
-    for cmd in ("chezmoi", "uv"):
-        stub = bindir / cmd
-        stub.write_text(f'#!/bin/sh\necho "{cmd} $* @ $(pwd)" >> {log}\nexit 0\n')
-        stub.chmod(0o755)
+    stub = bindir / "uv"
+    stub.write_text(f'#!/bin/sh\necho "uv $* @ $(pwd)" >> {log}\nexit 0\n')
+    stub.chmod(0o755)
     env = {**os.environ, "AGENTS_STORE": str(store), "PATH": f"{bindir}:{os.environ['PATH']}"}
 
-    for args in (["apply", "-n"], ["diff"], ["test", "-k", "smoke"]):
-        r = subprocess.run(["python3", str(TOOL), *args], env=env, capture_output=True, text=True)
-        assert r.returncode == 0, r.stderr
+    r = subprocess.run(["python3", str(TOOL), "test", "-k", "smoke"], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
 
     lines = log.read_text().splitlines()
-    assert lines[0].startswith("chezmoi apply -n @ ")
-    assert lines[1].startswith("chezmoi diff @ ")
-    assert lines[2] == f"uv run --no-project --with pytest python -m pytest scripts/ skills/ -q -k smoke @ {store}"
+    assert lines == [f"uv run --no-project --with pytest python -m pytest scripts/ skills/ -q -k smoke @ {store}"]
 
 
 def test_help_and_unknown_command():
@@ -284,14 +287,18 @@ def test_help_and_unknown_command():
 
 def test_secrets_gui_enable_status_disable(tmp_path):
     store = tmp_path / "store"
-    tmpl = store / "harness" / "secrets" / "com.agents.secrets-env.plist.tmpl"
+    tmpl = store / "personal" / "secrets" / "com.agents.secrets-env.plist.tmpl"
     tmpl.parent.mkdir(parents=True)
-    tmpl.write_text("<string>{{ .chezmoi.homeDir }}/.agents/harness/secrets/setenv-gui.sh</string>\n")
+    tmpl.write_text("<string>{{ homeDir }}/.agents/personal/secrets/setenv-gui.sh</string>\n")
+    (store / "personal" / "manifest.toml").write_text(
+        '[actions]\nsecrets_gui_plist = "secrets/com.agents.secrets-env.plist.tmpl"\n'
+    )
     home = tmp_path / "home"
     home.mkdir()
     env = {
         **os.environ,
         "HOME": str(home),
+        "ARMORY_HOME": str(home),
         "AGENTS_STORE": str(store),
         "ARMORY_ALLOW_NON_DARWIN": "1",
         "ARMORY_SKIP_LAUNCHCTL": "1",
@@ -304,7 +311,7 @@ def test_secrets_gui_enable_status_disable(tmp_path):
     assert en.returncode == 0, en.stderr
     plist = home / "Library" / "LaunchAgents" / "com.agents.secrets-env.plist"
     assert plist.is_file()
-    assert f"{home}/.agents/harness/secrets/setenv-gui.sh" in plist.read_text()
+    assert f"{home}/.agents/personal/secrets/setenv-gui.sh" in plist.read_text()
 
     st1 = subprocess.run(["python3", str(TOOL), "secrets-gui", "status"], env=env, capture_output=True, text=True)
     assert st1.returncode == 0 and "enabled" in st1.stdout

@@ -33,6 +33,9 @@ SELF_TEST_SCRIPTS = [
     "measure_mesh_seams.py",
     "measure_limb_clearance.py",
     "measure_plate.py",
+    "check_plate_landmarks.py",
+    "lift_plate_corners.py",
+    "compare_plate_lines.py",
     "sample_patches.py",
     "build_board.py",
     "mesh_prep.py",
@@ -209,8 +212,9 @@ def test_no_second_caller_into_stage3_route_scripts() -> None:
     assert not violations, "Cross-skill reference violations (second-caller hoist rule):\n" + "\n".join(violations)
 
 
-def test_blueprint_3d_check_parts_self_test_passes() -> None:
-    script = GAMEDEV_SKILLS / "blueprint-3d" / "scripts" / "check_parts.py"
+@pytest.mark.parametrize("script_name", ["check_parts.py", "check_panel_mesh.py"])
+def test_blueprint_plain_python_self_tests_pass(script_name: str) -> None:
+    script = GAMEDEV_SKILLS / "blueprint-3d" / "scripts" / script_name
     result = subprocess.run(["uv", "run", "-q", str(script), "--test"], capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "PASS" in result.stdout

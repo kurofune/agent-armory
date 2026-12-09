@@ -51,10 +51,12 @@ The `npx skills` CLI manages the bundle. Run it from the bundle folder, without
 
 ```sh
 cd ~/.agents/bundles/elevenlabs
-npx -y skills@1.7.0 add elevenlabs/skills --skill music -a claude-code -a codex -y
+npx -y skills@1.7.0 add elevenlabs/skills --skill music -a codex -y
 npx -y skills@1.7.0 update -p
 npx -y skills@1.7.0 remove music -y
 ```
+
+Keep only `.agents/skills/` inside each bundle (do not commit `.claude/skills/` symlinks inside bundles; `armory bundle` reads `.agents/skills/` directly).
 
 `skills-lock.json` in the bundle folder records what npx installed. A skill you
 write yourself (like `tripo`) goes straight into `.agents/skills/<name>/`.

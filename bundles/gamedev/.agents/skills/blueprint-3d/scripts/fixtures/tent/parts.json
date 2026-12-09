@@ -1,0 +1,25 @@
+{
+  "root": "TENT",
+  "tolerance": 0.001,
+  "bounds": {"min": [-1, -1, 0], "max": [1, 1, 1]},
+  "papers": {"canvas": {"base_color": [0.6, 0.4, 0.2]}},
+  "parts": {
+    "10_cover": {
+      "envelope": {"min": [-1, -1, 0], "max": [1, 1, 1]},
+      "triangle_budget": 12,
+      "paper": "canvas",
+      "items": [{
+        "id": "tent", "kind": "panels",
+        "vertices": {
+          "a": [-1, -1, 0], "b": [1, -1, 0], "c": [1, 1, 0], "d": [-1, 1, 0],
+          "west": [-1, 0, 1], "east": [1, 0, 1], "notch": [0, -0.7, 0.3]
+        },
+        "faces": [["a", "notch", "b", "east", "west"], ["b", "c", "east"],
+                  ["c", "d", "west", "east"], ["d", "a", "west"]],
+        "free_edges": [["a", "notch"], ["notch", "b"], ["b", "c"], ["c", "d"], ["d", "a"]],
+        "inferred": ["d"],
+        "thickness": 0.002
+      }]
+    }
+  }
+}

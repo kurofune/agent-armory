@@ -100,7 +100,7 @@ def test_missing_claude_hook_is_a_gap(tmp_path):
 
 def test_missing_or_disabled_antigravity_hook_is_a_gap(tmp_path):
     repo = good_repo(tmp_path)
-    gap = "antigravity: no `bd prime` SessionStart hook in .agents/hooks.json (fix: `bd init` here)"
+    gap = "antigravity: no `bd prime` SessionStart hook in .agents/hooks.json (fix: `armory beads team` here)"
     disabled = {"beads-prime": {**ANTIGRAVITY_HOOK["beads-prime"], "enabled": False}}
     for hooks in ({}, {"lint": {"PostToolUse": [{"matcher": "", "hooks": [{"command": "bd prime"}]}]}}, disabled):
         (repo / ".agents/hooks.json").write_text(json.dumps(hooks))
@@ -193,7 +193,7 @@ def test_store_reports_an_unmanaged_harness_file(tmp_path):
     (tmp_path / ".claude/hooks").mkdir(parents=True)
     (tmp_path / ".claude/hooks/stray.py").write_text("x\n")
     gaps = fc.check(store, tmp_path, trusted(store), has_remote, managed=set)
-    assert "unmanaged: ~/.claude/hooks/stray.py (move it into the store and link it, or list its owner)" in gaps
+    assert "unmanaged: ~/.claude/hooks/stray.py (move it into the store and run `armory apply`, or list its owner)" in gaps
 
 
 def test_other_repos_skip_the_store_audit(tmp_path):
@@ -215,7 +215,7 @@ def test_store_reports_bd_prime_printing_other_text(tmp_path):
     (store / "harness/beads").mkdir(parents=True)
     (store / "harness/beads/PRIME.md").write_text("# Beads\n")
     gaps = fc.check(store, tmp_path, trusted(store), has_remote, managed=set, prime_text=lambda _s: "# Default\n")
-    assert gaps == ["prime: `bd prime` does not print harness/beads/PRIME.md (fix: `chezmoi apply`)"]
+    assert gaps == ["prime: `bd prime` does not print harness/beads/PRIME.md (fix: `armory apply`)"]
 
 
 def test_store_reports_a_missing_prime_template(tmp_path):

@@ -166,6 +166,21 @@ def test_push_publishes_under_the_manifest_identity_and_reruns_converge(world: W
     assert world.public_files() == ["README.md", "bin/tool", "skills/a/SKILL.md"]
 
 
+def test_status_counts_only_commits_to_published_paths_since_the_last_sync(world: World) -> None:
+    assert world.run("--status").returncode == 1
+    assert world.run("--push").returncode == 0
+    synced = git(world.store, "rev-parse", "--short=7", "HEAD")
+    assert f"is up to date (last sync {synced}," in world.run("--status").stdout
+
+    (world.store / "private" / "notes.md").write_text("more private notes\n")
+    world.commit("private only")
+    assert "is up to date" in world.run("--status").stdout
+
+    (world.store / "README.md").write_text("# Store\n\nA new public line.\n")
+    world.commit("public change")
+    assert f"is 1 commit behind (last sync {synced}," in world.run("--status", via_armory=True).stdout
+
+
 def test_push_publishes_the_commit_not_the_working_tree(world: World) -> None:
     (world.store / "README.md").write_text("# Store\n\nhidden-project draft, not committed.\n")
     git(world.store, "update-index", "--assume-unchanged", "README.md")
@@ -388,6 +403,18 @@ def test_allow_binary_permits_only_explicitly_named_binary_paths(world: World) -
     ok = world.run("--push")
     assert ok.returncode == 0, ok.stdout + ok.stderr
     assert len(world.public_log()) == 1
+
+
+def test_personal_overlay_is_always_blocked_from_publish(world: World) -> None:
+    (world.store / "personal").mkdir()
+    (world.store / "personal" / "manifest.toml").write_text("[agents]\n")
+    world.commit_manifest(
+        "accidentally include personal",
+        edit=lambda text: text.replace('include = ["README.md", "bin", "skills"]', 'include = ["README.md", "bin", "skills", "personal"]'),
+    )
+    blocked = world.run("--no-check")
+    assert blocked.returncode == 1
+    assert "private personal/ overlay must never be published" in blocked.stderr
 
 
 def test_every_third_party_skill_source_is_credited() -> None:
