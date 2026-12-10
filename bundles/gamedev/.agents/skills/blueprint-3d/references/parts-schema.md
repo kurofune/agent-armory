@@ -22,7 +22,7 @@ Run `uv run .agents/skills/blueprint-3d/scripts/check_parts.py --example` for th
 
 ## Panel geometry
 
-Declare a folded sheet as one item. Use unique item IDs within its section. Each face loop names shared vertices in root-space metres, counter-clockwise from outside. Use one loop per planar region between folds. A single view gives no depth, so state a rule for every corner’s depth (see Depth rules below) and fold every crease the picture shows. The model check merges adjacent coplanar triangles, including invisible diagonals.
+Declare a folded sheet as one item. Use unique item IDs within its section. Each face loop names shared vertices in root-space metres, counter-clockwise from outside. Use one loop per planar region between folds. A single view gives no depth, so state a rule for every corner’s depth (see Depth rules below) and fold every crease the picture shows. The model check merges adjacent coplanar triangles, including invisible diagonals. State a part that repeats once and declare each further instance as a copy (see Copies below).
 
 ```json
 {
@@ -61,11 +61,16 @@ Keep a view file beside the blueprint. The image path is relative to the view fi
   "shows": {
     "through_notch": {"pixel": [105,93], "item": "20_base.block"},
     "sky_gap": {"pixel": [60,50], "item": null}
+  },
+  "witness": {
+    "10_shell.cover.back": {"pixel": [131,84], "why": "the back corner is painted from a lower eye line"}
   }
 }
 ```
 
-One observation selects the whole item for checking in that view. Measure every visible vertex. List unseen vertices in the item's optional `inferred` array. An observation for an inferred vertex is still checked. Only measurements marked `uncertain` get the wider limit. Optional `shows` samples name the nearest `section.item` visible at a pixel, or `null` for empty picture. Add `"face": [corner names]` when the picture shows one particular face of that item there (its side, not its top), since the item alone passes for either. The ray checks both sides of every panels item, including unobserved sheets. The overlay marks projected edges in cyan, landmarks in yellow, observed corners in green, visibility samples in magenta, and misses in red.
+One observation selects the whole item for checking in that view. Measure every visible vertex. List unseen vertices in the item's optional `inferred` array. An observation for an inferred vertex is still checked. Only measurements marked `uncertain` get the wider limit. Optional `shows` samples name the nearest `section.item` visible at a pixel, or `null` for empty picture. Add `"face": [corner names]` when the picture shows one particular face of that item there (its side, not its top), since the item alone passes for either. The ray checks both sides of every panels item, including unobserved sheets. The overlay marks projected edges in cyan, landmarks in yellow, observed corners in green, visibility samples in magenta, witness marks in blue, and misses in red.
+
+A `witness` mark records where the picture paints a corner that the file, on purpose, puts elsewhere: a picture that is not one consistent view, where the construction is kept (see `blueprint-3d` → A plate that disagrees with itself). It holds the painted `pixel` and an optional one-line `why`. The check lists every witness after the depth table with its painted pixel, the pixel the file gives that corner, and the gap, and draws each on the overlay joined to its projected corner. No gap fails the check, and the lift never reads a witness, so it moves no corner. A corner the picture should place belongs in `observed`. A witness that names no corner fails, as an observation does.
 
 The crease table pairs the file’s angle and fold sense with each face’s mean picture luma (0–255) and their absolute difference. It samples visible interiors clear of edges. A side with too few pixels reads `hidden`. Use tone as evidence when judging depth. Only geometry and measured view mismatches fail the checks. `--no-tones` omits the table.
 
@@ -133,7 +138,7 @@ Each rule holds exactly one of these keys.
 
 - A corner is named as the item names it. A corner of another panels item is `section.item.corner`. `on_plane` and `on_line` also accept a literal `[x, y, z]` point in place of a corner.
 - Every rule carries `why`: one line, with no line break, saying what in the picture or the subject fixes it. Write `chosen` in its place when the number is your own choice and nothing fixes it. A corner that hangs free gets a `chosen` rule, never a silent depth.
-- `stations` are named coordinates. Each holds one of `x`, `y` or `z` and a `why`. Rules use them by name, and hand-built sections read the same numbers. `symmetry` entries are a mirror plane (`normal`, `through`) or a vertical axis (`axis: [x, y]`), each with a `why`. Both keys belong to the depth rules only in a blueprint where some panels item has a `depth` list; in any other blueprint they are not read.
+- `stations` are named coordinates. Each holds one of `x`, `y` or `z` and a `why`. Rules use them by name, and hand-built sections read the same numbers. `symmetry` entries are a mirror plane (`normal`, `through`) or a vertical axis (`axis: [x, y]`), each with a `why`. Both keys are read only in a blueprint where some panels item has a `depth` list or is a copy; in any other blueprint they are not read.
 - Corners tied by `mirror`, `turn` or `joins` are one point seen several times. Every mark on any of them counts, so a hidden corner needs no mark, and a corner marked together with its mirror image gets its depth from the pair with no other rule. The pair gives no depth when both lines of sight run the same way (a mirror plane seen edge-on, a turn about the line of sight); that fails, and the pair needs a rule.
 - These ties are not reads, so they may form a loop (each of two corners the mirror of the other). The loop then holds as a rule of its own: two quarter-turns, each corner from the other, put both corners on the axis, and a loop that no point satisfies is a clash.
 - Plane and line rules hold exactly. Marks are then met as closely as the rules allow. Three rules that fix a corner outright need no mark; its mark then only checks it.
@@ -154,7 +159,7 @@ uv run .agents/skills/asset-pipeline/scripts/check_plate_landmarks.py parts.json
 |---|---|
 | `corner` | `section.item.corner`. |
 | `mark` | `yes` when the view file holds a pixel for it. |
-| `source` | `fixed`: the corner's rules, and the rules behind every coordinate they read, state a `why`. `chosen`: one of them is a `chosen` rule. `unstated`: nothing fixes the corner's depth, or one of its rules reads a coordinate that nothing fixes. A rule that reads the one fixed coordinate of a corner whose other coordinates are free is `fixed`. |
+| `source` | `fixed`: the corner's rules, and the rules behind every coordinate they read, state a `why`. `chosen`: one of them is a `chosen` rule. `unstated`: nothing fixes the corner's depth, or one of its rules reads a coordinate that nothing fixes. A rule that reads the one fixed coordinate of a corner whose other coordinates are free is `fixed`. `copy`: a corner of a copy (see Copies below); the count line counts these apart, so `fixed` and `chosen` count each real rule and choice once. |
 | `± mm` | One standard error along the line of sight. It carries each mark's reading error (1.5 px, or 4 px when the mark is `uncertain`) and the error of the fitted camera through the rules. Each is applied both ways and the larger move counts, so two large moves the same way never cancel. The line above the table says when the camera's error is left out. `—` when the depth is unstated, whether the corner itself is free or a rule of it reads a free coordinate. |
 | `moved mm` | Distance from the corner in the file to the corner the rules and marks give. |
 | `flag` | `shallow N°`: the line of sight meets the corner's rules at N°, under 30°, so a small reading error moves the corner far along it. The rule holds but fixes the corner poorly. `weak N°`: a plane or line the corner's rule is drawn through swings N°, over 5°, under the marks' reading errors (see below). `off rule N`: the corner in the file sits N mm from a rule stated on it. `off face N mm`, `off edge N mm`: a plane or line rule on the corner is drawn through another item's corners, and the corner lies N mm from that item (see Contacts below). A row shows every flag that applies. |
@@ -179,6 +184,23 @@ A rule makes this claim only when every point it is drawn through is a corner of
 The first item owns the named edge. The depth is how far that edge runs on past the face it crosses, measured square to the face, before it ends or passes through the other sheet again. A sheet has no inside, so the shorter of the two ways counts. An edge that runs on `tolerance` or less touches the face and is not listed, so a shared corner and an edge lying in a face are contacts. Pairs whose bounding boxes do not meet are skipped.
 
 The list is advisory and never fails. Sheets are often meant to pass through one another (a pole through a cover, a tab in a slot) and nothing in the file says which, so read it for depths nobody intended.
+
+### Copies (`mirror` and `turn` on an item)
+
+State a part that repeats once. Each further instance is a panels item that names the sheet it repeats and the symmetry that carries that sheet onto it, in the words of the `mirror` and `turn` depth rules:
+
+```json
+{"id": "leg_right", "kind": "panels", "mirror": "10_frame.leg", "across": "middle", "why": "the two near legs face each other"},
+{"id": "leg_right_far", "kind": "panels", "mirror": "10_frame.leg_right", "across": "midspan", "why": "the far end repeats the near end"},
+{"id": "strap_up", "kind": "panels", "turn": "20_ties.strap_down", "deg": 180, "about": "lap", "why": "the two straps cross at the lap"}
+```
+
+- `mirror` or `turn` names the source as `section.item`. `across` names a `symmetry` plane. `deg` and `about` are those of the `turn` rule: degrees counter-clockwise seen from above, about a `symmetry` axis's name or `[x, y]`. The source may itself be a copy and may sit in another section. `why` is one line.
+- A copy holds `id`, `kind`, those keys and `why`, and nothing else. The rest is the source's: its corner names, its face loops (each reversed by a mirror, so it still winds counter-clockwise from outside), its free edges, and `thickness`, `min_fold_deg` and any other field of the source item. A copy that states `vertices`, `faces`, `free_edges`, `inferred`, `depth` or any other key fails. A part that differs from its source is not a copy: state it in full.
+- Every tool reads a copy as that full sheet: the preflight, the lift, the landmark and line checks, the build and the model check. Its object is `<section>__<id>`. Its corners must lie in its own section's envelope, and it takes its own section's paper (`paper_overrides` names one instance by its object name).
+- A copy's corners are tied to the source's as a `mirror` or `turn` rule ties them, so each pair is one point seen again. A mark on a copy's corner is evidence about the source corner too, and no corner of a copy owes a mark: all of them count as `inferred`. `lift_plate_corners.py --write` writes the sheets that hold `vertices` and leaves each copy as stated.
+- The depth table shows `copy` as the source of a copy's corner, and the count line ends each group with `N copies`. `--require-sources` still fails a marked corner of a copy when nothing fixes that point's depth.
+- `check_parts.py` says what to change for a source that is no panels item, copies that form a loop, a symmetry name that does not exist, and a copy that states corners or rules of its own. The other tools stop on the same messages.
 
 ## Sheet-built parts (`papers`)
 

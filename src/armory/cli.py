@@ -13,6 +13,7 @@ from armory.beads import cmd_beads
 from armory.bundle import cmd_bundle, cmd_unbundle
 from armory.deploy import apply_store, uninstall_store
 from armory.doctor import run_doctor
+from armory.migrate import migrate_backup
 from armory.paths import current_os, expand_home, resolve_home, resolve_store
 from armory.personal import load_personal_manifest
 
@@ -21,6 +22,7 @@ USAGE_BASE = """Manage ~/.agents — cross-platform agent rules, skills, bundles
     armory apply [flags]       Deploy rules, skills, and Beads PRIME.md to installed harnesses
     armory diff [flags]        Preview what `armory apply` would change
     armory uninstall [flags]   Remove Armory-managed blocks and unmodified managed files
+    armory migrate <backup>    Restore non-conflicting skills from a previous ~/.agents backup
     armory doctor              Check tools, store layout, and harness parity (read-only)
     armory beads team|local    Initialize shared team or private local-only Beads in a repo
     armory update [--system]   Update Armory skills and bundles (--system also runs brew/npm)
@@ -78,6 +80,33 @@ def cmd_uninstall(store: Path, argv: list[str]) -> int:
     args = ap.parse_args(argv)
     report = uninstall_store(resolve_home(), dry_run=args.dry_run, force=args.force)
     return _print_report("armory uninstall", report)
+
+
+def cmd_migrate(store: Path, argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(
+        prog="armory migrate",
+        description="Copy non-conflicting skills from a previous ~/.agents backup into the Armory store.",
+    )
+    ap.add_argument("backup", help="path to the backed-up ~/.agents directory (e.g. ~/.agents.bak)")
+    ap.add_argument("--dry-run", "-n", action="store_true", help="preview migration without copying files")
+    args = ap.parse_args(argv)
+    backup = expand_home(args.backup, resolve_home())
+    report = migrate_backup(backup, store, dry_run=args.dry_run)
+    for err in report.errors:
+        print(f"armory migrate: ERROR: {err}", file=sys.stderr)
+    if report.errors:
+        return 1
+    for name in report.restored:
+        print(f"armory migrate: + restored skill {name} (excluded from git)")
+    for name in report.collided:
+        print(f"armory migrate: ! kept existing skill {name} (backup remains at {backup / 'skills' / name})")
+    if report.left_in_backup:
+        print(f"armory migrate: left in {backup}: {', '.join(report.left_in_backup)}")
+    if not report.restored and not report.collided and not report.left_in_backup:
+        print(f"armory migrate: nothing to migrate from {backup}")
+    elif not report.collided and not report.left_in_backup:
+        print(f"armory migrate: all skills migrated; you can remove {backup} once verified")
+    return 0
 
 
 def cmd_doctor(store: Path, argv: list[str]) -> int:
@@ -228,6 +257,7 @@ COMMANDS = {
     "apply": lambda store, argv: cmd_apply(store, argv, dry_run=False),
     "diff": lambda store, argv: cmd_apply(store, argv, dry_run=True),
     "uninstall": cmd_uninstall,
+    "migrate": cmd_migrate,
     "doctor": cmd_doctor,
     "beads": cmd_beads,
     "update": cmd_update,

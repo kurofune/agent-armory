@@ -75,12 +75,17 @@ def run_doctor(
     else:
         errors.append(f"python: need >= 3.11, found {sys.version_info.major}.{sys.version_info.minor}")
 
-    for tool in ("git", "uv"):
-        found = shutil.which(tool)
-        if found:
-            oks.append(f"{tool}: {found}")
-        else:
-            errors.append(f"{tool}: missing — install with: {INSTALL_HINTS[tool][plat]}")
+    git_path = shutil.which("git")
+    if git_path:
+        oks.append(f"git: {git_path}")
+    else:
+        errors.append(f"git: missing — install with: {INSTALL_HINTS['git'][plat]}")
+
+    uv_path = shutil.which("uv")
+    if uv_path:
+        oks.append(f"uv: {uv_path}")
+    else:
+        warnings.append(f"uv: not installed (optional, needed for `armory test`) — {INSTALL_HINTS['uv'][plat]}")
 
     bd_path = shutil.which("bd")
     if not bd_path:

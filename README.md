@@ -42,36 +42,59 @@ Browse all **9 playbooks**, **28 skills**, **24 principles**, and the interactiv
 
 ## Install (macOS, Linux, Windows)
 
-**Prerequisites:** `git` and [`uv`](https://docs.astral.sh/uv/getting-started/installation/) (no Homebrew, no `chezmoi`, no admin rights or Windows Developer Mode required).
+**Prerequisite:** `git` (no Homebrew, no `chezmoi`, no admin rights or Windows Developer Mode required).
+
+### macOS & Linux
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/kurofune/agent-armory/main/install.sh | sh
+```
+
+### Windows (PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/kurofune/agent-armory/main/install.ps1 | iex
+```
+
+The installer installs [`uv`](https://docs.astral.sh/uv/getting-started/installation/) if missing, safely moves any pre-existing `~/.agents` to `~/.agents.bak` and restores your non-conflicting skills into `~/.agents/skills/` (excluded from git so `git pull` stays clean), installs `armory`, and runs `armory apply` + `armory doctor`.
 
 > [!NOTE]
-> **If `~/.agents` already exists** (for example from `npx skills -g`), move it aside before cloning: `mv ~/.agents ~/.agents.bak`.
->
 > **Safe by default:** `armory apply` only deploys to harnesses already installed on your machine (pass `--all-harnesses` or `--harness claude` to force one), leaves your `~/.claude/settings.json` and `~/.codex/config.toml` untouched, preserves any existing rules in `CLAUDE.md`/`AGENTS.md`/`GEMINI.md`, and removes only Armory-owned content on `armory uninstall`.
 >
 > **Windows note:** Core installation (`uv tool install`, `armory apply`, rules merging, NTFS directory junctions for skills, `armory doctor`, `armory uninstall`) needs no Admin rights or Developer Mode (and falls back to copies automatically on non-NTFS volumes). `armory bundle` still creates directory symlinks (requiring Developer Mode on Windows until the follow-up bundle redesign), real-`bd` setup tests run where `bd` is installed, and some third-party skill helper scripts still assume POSIX shells.
 >
 > **Uninstall note:** `armory uninstall` removes Armory rule blocks, skill links, and unmodified managed files without touching `~/.agents/`. Codex will continue discovering skills natively if `~/.agents/skills/` stays on disk; move or delete `~/.agents` to disable Codex discovery too.
 
-### macOS & Linux
+<details>
+<summary>Manual install (without piping a script)</summary>
+
+**macOS & Linux** (install [`uv`](https://docs.astral.sh/uv/getting-started/installation/) first if needed, e.g. `curl -LsSf https://astral.sh/uv/install.sh | sh` or `brew install uv`):
 
 ```sh
-git clone https://github.com/kurofune/agent-armory.git ~/.agents
-uv tool install --editable ~/.agents
-uv tool update-shell
-armory apply
-armory doctor
+# If ~/.agents already exists, move it aside first: mv ~/.agents ~/.agents.bak
+git clone https://github.com/kurofune/agent-armory.git ~/.agents \
+  && uv tool install --editable ~/.agents \
+  && uv tool update-shell \
+  && export PATH="$HOME/.local/bin:$PATH" \
+  && armory apply \
+  && armory doctor
+# If you moved an old ~/.agents aside, restore non-conflicting skills: armory migrate ~/.agents.bak && armory apply
 ```
 
-### Windows (PowerShell)
+**Windows (PowerShell)**:
 
 ```powershell
+# If $HOME\.agents already exists, move it aside first: Move-Item $HOME\.agents $HOME\.agents.bak
 git clone https://github.com/kurofune/agent-armory.git $HOME\.agents
 uv tool install --editable $HOME\.agents
 uv tool update-shell
+$env:Path = "$HOME\.local\bin;$env:Path"
 armory apply
 armory doctor
+# If you moved an old $HOME\.agents aside, restore non-conflicting skills: armory migrate $HOME\.agents.bak; armory apply
 ```
+
+</details>
 
 ---
 
@@ -97,6 +120,7 @@ Then pick one of two explicit per-repo modes (everyday work uses plain `bd`):
 | Command | What it does |
 |---|---|
 | `armory diff` / `armory apply` | Preview and deploy rules, skills, and Beads `PRIME.md` to detected harnesses |
+| `armory migrate <backup>` | Restore non-conflicting skills from a previous `~/.agents.bak` (excluded from git) |
 | `armory doctor` | Read-only check of tools, store layout, `bd` version, and harness parity |
 | `armory uninstall` | Strip Armory rule blocks and remove unmodified Armory-managed files |
 | `armory beads team` / `local` | Initialize shared team or private local-only Beads in the current git repo |

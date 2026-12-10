@@ -36,6 +36,7 @@ if TOOLS_DIR not in sys.path:
 HUB_SCRIPTS = Path(__file__).resolve().parents[2] / "asset-pipeline" / "scripts"
 sys.path.insert(0, str(HUB_SCRIPTS))
 from lib.image_pixels import normalize_normal_rgb
+from lib.panel_copies import expanded
 
 from bake_vertex_data import _collect_mesh_instances, read_accessor, read_glb, write_glb_atomic
 from check_parts import is_panels, needs_builder, panel_problems, paper_problems
@@ -1166,7 +1167,7 @@ def build_project(project_dir, only_sections=None):
     project_dir = os.path.abspath(project_dir)
     parts_path = os.path.join(project_dir, "parts.json")
     with open(parts_path, encoding="utf-8") as f:
-        parts_json = json.load(f)
+        parts_json = expanded(json.load(f))
 
     problems = paper_problems(parts_json, parts_json.get("parts") or {})
     if problems:
@@ -1436,6 +1437,32 @@ def _test_panel_export(tmp):
     assert not check_model(blueprint, glb)
 
 
+def _test_panel_copies(tmp):
+    from check_panel_mesh import check_model
+
+    project = Path(tmp) / "pair"
+    shutil.copytree(Path(TOOLS_DIR) / "fixtures" / "tent", project)
+    filed = json.loads((project / "parts.json").read_text())
+    section = filed["parts"]["10_cover"]
+    filed["symmetry"] = {"back": {"normal": [0, 1, 0], "through": [0, 1.5, 0], "why": "made-up fact"}}
+    filed["bounds"]["max"][1] = section["envelope"]["max"][1] = 4
+    section["triangle_budget"] = 24
+    section["items"].append(dict(id="tent_back", kind="panels", mirror="10_cover.tent", across="back", why="made-up fact"))
+    (project / "parts.json").write_text(json.dumps(filed))
+    _, blueprint = build_project(project)
+
+    def facing(name, turn):
+        obj = bpy.data.objects[name]
+        return {tuple(round(x * sign, 4) for x, sign in zip(obj.matrix_world.to_3x3() @ p.normal, turn))
+                for p in obj.data.polygons}
+
+    assert len(bpy.data.objects["10_cover__tent_back"].data.polygons) == 7
+    assert facing("10_cover__tent_back", (1, -1, 1)) == facing("10_cover__tent", (1, 1, 1)), "a mirrored copy faces out"
+    assert max(v.co.y for v in bpy.data.objects["10_cover__tent_back"].data.vertices) == 4
+    export_sectioned_glb(blueprint, project / "pair.glb")
+    assert not check_model(blueprint, project / "pair.glb")
+
+
 def run_self_test() -> int:
     fixture = os.path.join(TOOLS_DIR, "fixtures", "example")
     with tempfile.TemporaryDirectory() as tmp:
@@ -1486,6 +1513,7 @@ def run_self_test() -> int:
         _test_preview_backdrops(parts_json["bounds"])
         _test_paper_export(fixture, tmp)
         _test_panel_export(tmp)
+        _test_panel_copies(tmp)
 
         # Atomic protection: a broken build must NOT overwrite an existing valid GLB
         bad_proj = os.path.join(tmp, "bad_proj")

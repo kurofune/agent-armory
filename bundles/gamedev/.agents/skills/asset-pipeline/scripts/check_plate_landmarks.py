@@ -23,7 +23,11 @@ from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
 from lib.corner_lift import MARK_PX, depth_report
+from lib.panel_copies import expanded
 from lib.panel_geometry import panel_creases, triangulate_loop
+
+
+MARKER_COLOURS = {"anchor": "yellow", "witness": "blue"}
 
 
 def vector(values, size, label):
@@ -240,8 +244,25 @@ def report_tones(sheets, scene, image):
     return lines
 
 
-def compare_view(sheets, view, image, tones=None):
-    """Project (qualified name, sheet geometry) pairs through one measured view."""
+def report_witness(rows):
+    """Return the departure table of (corner, painted pixel, projected pixel, gap, why) rows, in the order given."""
+    def at(pixel):
+        return f"({pixel[0]:.1f}, {pixel[1]:.1f})"
+
+    width = max(len(name) for name, *_ in rows)
+    lines = [f"Witness marks: {len(rows)} compared, largest gap {max(gap for *_, gap, _ in rows):.1f} px. "
+             "A gap is recorded, never failed, and no witness places a corner.",
+             f"{'corner':{width}}  {'painted px':16}  {'projected px':16}  gap px  why"]
+    lines += [f"{name:{width}}  {at(painted):16}  {at(projected):16}  {gap:6.1f}  {why}".rstrip()
+              for name, painted, projected, gap, why in rows]
+    return lines
+
+
+def compare_view(sheets, view, image, tones=None, witness=None):
+    """Project (qualified name, sheet geometry) pairs through one measured view.
+
+    `tones` and `witness` are lists that receive the printable crease-tone and witness-mark lines when given.
+    """
     tolerance = pixel_limit(view, "tolerance_px")
     uncertain_limit = pixel_limit(view, "uncertain_tolerance_px")
     overlay = image.convert("RGB")
@@ -304,6 +325,21 @@ def compare_view(sheets, view, image, tones=None):
         elif camera is not None:
             kind = measure(name, declared[name], pixel, uncertain_limit if uncertain else tolerance)
         markers.append((pixel, kind))
+    painted = view.get("witness", {})
+    if not isinstance(painted, dict):
+        raise ValueError("witness must map corner names to a pixel")
+    departures = []
+    for name, mark in painted.items():
+        pixel = vector(mark["pixel"], 2, name)
+        if name not in declared:
+            misses.append(f"{name}: witness names no declared vertex (gap unavailable)")
+            markers.append((pixel, "miss"))
+        elif camera is not None:
+            draw.line([tuple(declared[name]), tuple(pixel)], fill=MARKER_COLOURS["witness"], width=2)
+            markers.append((pixel, "witness"))
+            departures.append((name, pixel, declared[name], math.dist(declared[name], pixel), mark.get("why", "")))
+    if witness is not None and departures:
+        witness.extend(report_witness(departures))
     shows = view.get("shows", {})
     if not isinstance(shows, dict):
         raise ValueError("shows must map sample names to pixel and item")
@@ -342,7 +378,7 @@ def compare_view(sheets, view, image, tones=None):
         elif kind == "shows":
             draw.rectangle([x-3, y-3, x+3, y+3], outline="magenta", width=2)
         else:
-            draw.ellipse([x-3, y-3, x+3, y+3], outline="yellow" if kind == "anchor" else "lime", width=2)
+            draw.ellipse([x-3, y-3, x+3, y+3], outline=MARKER_COLOURS.get(kind, "lime"), width=2)
     return overlay, misses
 
 
@@ -351,16 +387,16 @@ def depth_sources(blueprint, view, camera, require_sources=False):
     return depth_report(blueprint, view, camera, camera_spread(view["landmarks"], camera, MARK_PX), require_sources)
 
 
-def check_files(parts_path, view_path, overlay_path, tones=None, depth=None, require_sources=False):
+def check_files(parts_path, view_path, overlay_path, tones=None, depth=None, require_sources=False, witness=None):
     """Check a blueprint against one measured view, save the overlay, and return every miss.
 
-    The depth rules are always checked. `tones` and `depth` are lists that receive the printable crease-tone
-    and depth-source lines when given.
+    The depth rules are always checked. `tones`, `depth` and `witness` are lists that receive the printable
+    crease-tone, depth-source and witness-mark lines when given.
     """
     view = json.loads(view_path.read_text())
-    blueprint = json.loads(parts_path.read_text())
+    blueprint = expanded(json.loads(parts_path.read_text()))
     with Image.open(view_path.parent / view["image"]) as image:
-        overlay, misses = compare_view(named_sheets(blueprint["parts"]), view, image, tones)
+        overlay, misses = compare_view(named_sheets(blueprint["parts"]), view, image, tones, witness)
     overlay.save(overlay_path, format="PNG")
     try:
         camera = fit_camera(view["landmarks"])
@@ -512,6 +548,70 @@ def _test_always_checked(root):
     assert check().count("10_flat.sheet.aa: observation names no declared vertex (pixel error unavailable)") == 1
 
 
+def _test_copies_and_witness(root):
+    import subprocess
+
+    axes = np.array([[1, 0, 0], [0, -0.6, -0.8]])
+    why = "made-up fact"
+    sheet = dict(id="sheet", kind="panels", vertices={"a": [0.2, 0, 0], "b": [1, 0, 0], "c": [0.2, 1, 0.5]},
+                 faces=[["a", "b", "c"]])
+    twin = dict(id="twin", kind="panels", mirror="10_flat.sheet", across="middle", why=why)
+    blueprint = {"tolerance": 0.001, "parts": {"10_flat": {"items": [twin, sheet]}},
+                 "symmetry": {"middle": {"normal": [0, 1, 0], "through": [0, -0.5, 0], "why": why}}}
+
+    def pixel(point):
+        return (axes @ point * 60 + 100).tolist()
+
+    painted = [pixel([1, -1, 0])[0] + 30, pixel([1, -1, 0])[1] + 40]
+    view = _test_view(axes)
+    view.update(image="twin.png",
+                observed={**{f"10_flat.sheet.{n}": {"pixel": pixel(p)} for n, p in sheet["vertices"].items()},
+                          "10_flat.twin.c": {"pixel": pixel([0.2, -2, 0.5])}},
+                witness={"10_flat.twin.b": {"pixel": painted, "why": "painted from a lower eye line"},
+                         "10_flat.sheet.a": {"pixel": pixel([0.2, 0, 0])}},
+                shows={"far_side": dict(pixel=pixel(np.mean([[0.2, -1, 0], [1, -1, 0], [0.2, -2, 0.5]], axis=0)),
+                                        item="10_flat.twin")})
+    Image.new("RGB", (200, 200)).save(root / "twin.png")
+    paths = root / "twin.json", root / "twin-view.json", root / "twin-overlay.png"
+
+    def check(**options):
+        paths[0].write_text(json.dumps(blueprint))
+        paths[1].write_text(json.dumps(view))
+        return check_files(*paths, **options)
+
+    depth, witness = [], []
+    assert check(depth=depth, witness=witness) == [], check()
+    assert check(require_sources=True) == [f"10_flat.sheet.{n}: measured corner with no depth source" for n in "ab"]
+    assert depth[0].startswith("Depth: 4 measured corners: 1 fixed, 0 chosen, 2 unstated, 1 copy; "), depth[0]
+    assert witness[0] == ("Witness marks: 2 compared, largest gap 50.0 px. A gap is recorded, never failed, and "
+                          "no witness places a corner."), witness[0]
+    assert [line.split()[0] for line in witness[1:]] == ["corner", "10_flat.twin.b", "10_flat.sheet.a"], witness
+    assert [" ".join(line.split()) for line in witness[2:]] == [
+        "10_flat.twin.b (190.0, 176.0) (160.0, 136.0) 50.0 painted from a lower eye line",
+        "10_flat.sheet.a (112.0, 100.0) (112.0, 100.0) 0.0"], witness
+    with Image.open(paths[2]) as overlay:
+        assert overlay.convert("RGB").getpixel((175, 156)) == (0, 0, 255)
+    report = subprocess.run([sys.executable, __file__, *map(str, paths[:2]), "--overlay", str(paths[2])],
+                            capture_output=True, text=True)
+    assert report.returncode == 0 and "Plate landmarks PASS" in report.stdout, report
+    assert report.stdout.index("Depth: ") < report.stdout.index(witness[0]) < report.stdout.index(witness[2])
+
+    view["witness"]["10_flat.twin.d"] = {"pixel": [20, 20]}
+    assert check() == ["10_flat.twin.d: witness names no declared vertex (gap unavailable)"], check()
+    del view["witness"]
+    unwitnessed = []
+    assert check(depth=unwitnessed) == [] and unwitnessed == depth, "a witness moves no corner"
+    view["observed"]["10_flat.twin.b"] = {"pixel": painted}
+    assert check() == ["10_flat.twin.b: 50.000 px from observation (limit 1 px)"], check()
+    twin["across"] = "seam"
+    try:
+        check()
+    except ValueError as error:
+        assert str(error).startswith("parts.10_flat.twin: across names 'seam', which is no mirror plane"), error
+    else:
+        raise AssertionError("a copy across an unknown plane must stop the check")
+
+
 def self_test():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -523,6 +623,7 @@ def self_test():
         _test_openings(item)
         _test_tones(root)
         _test_always_checked(root)
+        _test_copies_and_witness(root)
         parts = {"10_cover": {"items": [item]}}
         prefix = "10_cover.tent."
         true_camera = _camera(np.array([*Rotation.from_euler("xz", [62, 28], degrees=True).as_rotvec(), 44, 100, 110]))
@@ -609,14 +710,14 @@ def main():
         parser.error("supply parts.json and view.json")
     output = args.overlay or args.view.with_suffix(".overlay.png")
     try:
-        tones, depth = [], []
+        tones, depth, witness = [], [], []
         misses = check_files(args.blueprint, args.view, output, None if args.no_tones else tones,
-                             depth, args.require_sources)
+                             depth, args.require_sources, witness)
     except (KeyError, OSError, ValueError, TypeError) as error:
         parser.exit(1, f"{error}\n")
     print("\n".join(misses) if misses else "Plate landmarks PASS")
     print(f"Overlay: {output}")
-    for line in depth + tones:
+    for line in depth + witness + tones:
         print(line)
     return int(bool(misses))
 

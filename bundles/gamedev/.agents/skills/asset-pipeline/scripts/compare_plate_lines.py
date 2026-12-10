@@ -26,6 +26,7 @@ from scipy.ndimage import binary_dilation, binary_opening, find_objects, gaussia
 from scipy.spatial import ConvexHull, cKDTree
 
 from check_plate_landmarks import ProjectedPanels, fit_camera, named_sheets
+from lib.panel_copies import expanded
 from lib.panel_geometry import face_normal, panel_creases
 
 ORIENTATIONS = 12
@@ -566,7 +567,7 @@ def draw_overlay(image, report):
 def compare_files(parts_path, view_path, overlay_path, min_line=40.0):
     """Compare a blueprint with one measured view, save the overlay, and return the Report."""
     view = json.loads(view_path.read_text())
-    blueprint = json.loads(parts_path.read_text())
+    blueprint = expanded(json.loads(parts_path.read_text()))
     with Image.open(view_path.parent / view["image"]) as image:
         report = compare_lines(blueprint, view, image, min_line)
         draw_overlay(image, report).save(overlay_path, format="PNG")
@@ -725,6 +726,15 @@ def self_test():
             assert marked.size == size
             seen = {colour for _, colour in marked.convert("RGB").getcolors(marked.width * marked.height)}
         assert {COLOURS[name] for name in COLOURS} <= seen
+        turned = _test_blueprint(key)
+        turned["symmetry"] = {"centre": {"axis": [0.55, 0.25], "why": "made-up fact"}}
+        turned["parts"]["20_ground"]["items"].append(
+            dict(id="floor_turned", kind="panels", turn="20_ground.floor", deg=180, about="centre", why="made-up fact"))
+        (root / "turned.json").write_text(json.dumps(turned))
+        edges = [e.edge.name for e in compare_files(root / "turned.json", root / "view.json", root / "turned.png").edges]
+        floor = sorted(name.removeprefix("20_ground.floor ") for name in edges if name.startswith("20_ground.floor "))
+        assert floor and floor == sorted(name.removeprefix("20_ground.floor_turned ") for name in edges
+                                         if name.startswith("20_ground.floor_turned ")), edges
         del view["landmarks"]["ridge_left"], view["landmarks"]["top_a"], view["landmarks"]["top_c"]
         (root / "view.json").write_text(json.dumps(view))
         assert subprocess.run(command, capture_output=True, text=True).returncode == 1

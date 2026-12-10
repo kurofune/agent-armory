@@ -18,12 +18,17 @@ _IDENTITY = tuple(_ALONG.values())
 _WHOLE = tuple(AXES.values())
 _ORIGIN = (0.0, 0.0, 0.0)
 _SPAN_FLOOR = 1e-9
+COPY_OF = "copy_of"
 
 
 class Rule(NamedTuple):
-    """One entry of a `depth` list: its path in the file, and whether its number is the builder's choice."""
+    """One statement that fixes corners: its path in the file, and whether its number is the builder's choice.
+
+    `copied` marks the tie between a copy's corners and its source's, which the item states once for them all.
+    """
     name: str
     chosen: bool
+    copied: bool = False
 
 
 def _no_arms(point_of):
@@ -119,7 +124,8 @@ def panel_items(blueprint):
                 yield f"{section}.{item['id']}", item
 
 
-def _reason(value):
+def one_line(value):
+    """Return whether a value is a reason: text on one line, not blank."""
     return isinstance(value, str) and bool(value.strip()) and value.splitlines() == [value]
 
 
@@ -130,16 +136,43 @@ def _unit(vector, problem):
     return tuple(x / length for x in vector)
 
 
+def mirror_map(normal, through):
+    """Return (matrix, shift) of the reflection in the plane through a point with a unit normal."""
+    matrix = tuple(tuple((i == j) - 2 * normal[i] * normal[j] for j in range(3)) for i in range(3))
+    return matrix, tuple(2 * dot(normal, through) * x for x in normal)
+
+
+def turn_map(degrees, x, y):
+    """Return (matrix, shift) of a turn about the vertical axis at (x, y), counter-clockwise seen from above."""
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return ((c, -s, 0.0), (s, c, 0.0), (0.0, 0.0, 1.0)), (x - c * x + s * y, y - s * x - c * y, 0.0)
+
+
 def _reasoned(blueprint, key, problems):
     table = blueprint.get(key, {})
     if not isinstance(table, dict):
         problems.append(f"{key}: expected an object of named entries")
         return
     for name, entry in table.items():
-        if isinstance(entry, dict) and _reason(entry.get("why")):
+        if isinstance(entry, dict) and one_line(entry.get("why")):
             yield name, entry
         else:
             problems.append(f"{key}.{name}: expected an object with a one-line why")
+
+
+def read_symmetry(blueprint, problems):
+    """Return (planes, axes) of the `symmetry` table: each plane as (unit normal, point), each axis as (x, y)."""
+    planes, axes = {}, {}
+    for name, entry in _reasoned(blueprint, "symmetry", problems):
+        if (set(entry) == {"normal", "through", "why"} and finite_vector(entry["normal"], 3)
+                and finite_vector(entry["through"], 3) and any(entry["normal"])):
+            planes[name] = (_unit(entry["normal"], ""), tuple(entry["through"]))
+        elif set(entry) == {"axis", "why"} and finite_vector(entry["axis"], 2):
+            axes[name] = tuple(entry["axis"])
+        else:
+            problems.append(f"symmetry.{name}: expected a mirror plane (normal, through) or "
+                            "a vertical axis (axis: [x, y]), and why")
+    return planes, axes
 
 
 class _Names:
@@ -164,15 +197,7 @@ class _Names:
                 self.stations[name] = (axes[0], entry[axes[0]])
             else:
                 problems.append(f"stations.{name}: expected one of x, y or z as a number, and why")
-        for name, entry in _reasoned(blueprint, "symmetry", problems):
-            if (set(entry) == {"normal", "through", "why"} and finite_vector(entry["normal"], 3)
-                    and finite_vector(entry["through"], 3) and any(entry["normal"])):
-                self.planes[name] = (_unit(entry["normal"], ""), tuple(entry["through"]))
-            elif set(entry) == {"axis", "why"} and finite_vector(entry["axis"], 2):
-                self.axes[name] = tuple(entry["axis"])
-            else:
-                problems.append(f"symmetry.{name}: expected a mirror plane (normal, through) or "
-                                "a vertical axis (axis: [x, y]), and why")
+        self.planes, self.axes = read_symmetry(blueprint, problems)
 
     def own(self, prefix, name):
         if not isinstance(name, str) or f"{prefix}.{name}" not in self.corners:
@@ -306,9 +331,7 @@ def _mirror(names, prefix, rule, kind, entry):
     name = entry.get("across")
     if not isinstance(name, str) or name not in names.planes:
         raise ValueError(f"across must name a symmetry plane, got {name!r}")
-    normal, through = names.planes[name]
-    matrix = tuple(tuple((i == j) - 2 * normal[i] * normal[j] for j in range(3)) for i in range(3))
-    shift = tuple(2 * dot(normal, through) * x for x in normal)
+    matrix, shift = mirror_map(*names.planes[name])
     return [Link(rule, f"mirror of {source} across {name}", corner, full, matrix, shift)
             for corner, source, full in names.pairs(prefix, entry[kind])]
 
@@ -323,9 +346,7 @@ def _turn(names, prefix, rule, kind, entry):
         x, y = about
     else:
         raise ValueError(f"about must name a symmetry axis or give [x, y], got {about!r}")
-    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
-    matrix = ((c, -s, 0.0), (s, c, 0.0), (0.0, 0.0, 1.0))
-    shift = (x - c * x + s * y, y - s * x - c * y, 0.0)
+    matrix, shift = turn_map(degrees, x, y)
     return [Link(rule, f"{source} turned {degrees:g}° about {_shown(about)}", corner, full, matrix, shift)
             for corner, source, full in names.pairs(prefix, entry[kind])]
 
@@ -346,26 +367,27 @@ KINDS = {
 }
 
 
-def _stated(names, prefix, name, entry):
+def _stated(names, prefix, name, entry, copied):
     if not isinstance(entry, dict):
         raise ValueError("expected an object")
     kinds = [key for key in entry if key in KINDS]
     if len(kinds) != 1:
         raise ValueError(f"expected exactly one of {', '.join(KINDS)}")
     reasons = [key for key in ("why", "chosen") if key in entry]
-    if len(reasons) != 1 or not _reason(entry[reasons[0]]):
+    if len(reasons) != 1 or not one_line(entry[reasons[0]]):
         raise ValueError("needs a one-line why, or chosen in its place when the number is the builder's choice")
     parse, options = KINDS[kinds[0]]
     unknown = sorted(set(entry) - {kinds[0], reasons[0]} - options)
     if unknown:
         raise ValueError(f"unknown keys {unknown}")
-    return parse(names, prefix, Rule(name, reasons[0] == "chosen"), kinds[0], entry)
+    return parse(names, prefix, Rule(name, reasons[0] == "chosen", copied), kinds[0], entry)
 
 
 def read_depth(blueprint):
     """Parse the depth rules of a blueprint. Malformed rules and unknown names come back as problems.
 
-    `stations` and `symmetry` are read only when some panels item carries a `depth` list.
+    `stations` and `symmetry` are read only when some panels item carries a `depth` list. The blueprint is one
+    whose copies are written out (`panel_copies`): a copy's one rule is named by the item that states it.
     """
     problems = []
     names = _Names(blueprint, problems)
@@ -375,10 +397,11 @@ def read_depth(blueprint):
         if not isinstance(rules, list):
             problems.append(f"{prefix}.depth: expected a list of rules")
             continue
+        copied = COPY_OF in item
         for index, entry in enumerate(rules):
-            name = f"{prefix}.depth[{index}]"
+            name = prefix if copied else f"{prefix}.depth[{index}]"
             try:
-                for stated in _stated(names, prefix, name, entry):
+                for stated in _stated(names, prefix, name, entry, copied):
                     (links if isinstance(stated, Link) else constraints).append(stated)
             except ValueError as error:
                 problems.append(f"{name}: {error}")

@@ -23,6 +23,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "asset-pipeline" / "scripts"))
 from lib.depth_rules import depth_problems, read_depth
+from lib.panel_copies import expand_copies
 from lib.panel_contacts import crossings, missed_contacts, read_sheets, told
 from lib.panel_geometry import FLAT_DEG, face_normal, loop_twist, panel_creases, triangulate_loop
 
@@ -241,6 +242,8 @@ def validate_parts(data: dict, project_dir: str | None = None, check_files: bool
 
     if not isinstance(data, dict):
         return {"ok": False, "problems": ["parts.json root must be a JSON object"], "notes": [], "stats": {}}
+    data, uncopied = expand_copies(data)
+    problems.extend(uncopied)
 
     tol = data.get("tolerance", 0.01)
     if not isinstance(tol, (int, float)) or not math.isfinite(float(tol)) or float(tol) <= 0.0:
@@ -799,6 +802,17 @@ def _test_crossings():
     assert (found.items, found.count, found.edge) == (("10_rod.rod", "20_channel.channel"), 4, ("r1", "r2")), found
     assert math.isclose(found.deepest, 0.08), found
 
+    slopes = {"l1": [-1, 0, 0], "l2": [-1, 1, 0], "t1": [0, 0, 1], "t2": [0, 1, 1], "r1": [1, 0, 0.5], "r2": [1, 1, 0.5]}
+    steep, shallow = ["l1", "t1", "t2", "l2"], ["t1", "r1", "r2", "t2"]
+    lance = {"r1": [-0.2, 0.5, 1.6], "r2": [0.2, 0.5, 0.4], "r3": [0.2, 0.6, 0.4]}
+    depths = []
+    for faces in ([steep, shallow], [shallow, steep]):
+        through = _stall(rod=(lance, ()))
+        through["parts"]["20_ridge"] = {"items": [dict(id="ridge", kind="panels", vertices=slopes, faces=faces)]}
+        found, = crossings(read_sheets(through), through["tolerance"])
+        depths.append(found.deepest)
+    assert math.isclose(depths[0], depths[1]) and math.isclose(depths[0], 0.8 / math.sqrt(2)), depths
+
 
 def _test_contact_notes():
     import subprocess
@@ -833,6 +847,114 @@ def _test_flat_faces():
     assert len(twisted) == 1 and "is twisted 0.36°" in twisted[0], twisted
 
 
+def _rack():
+    """Return a made-up blueprint: one folded bracket and the copies that repeat it around a mast."""
+    box = {"min": [-1, -1, 0], "max": [1, 1, 1]}
+    why = "made-up fact"
+    bracket = dict(id="bracket", kind="panels",
+                   vertices={"a": [0.2, 0.1, 0], "b": [0.6, 0.1, 0], "c": [0.6, 0.1, 0.5], "d": [0.2, 0.1, 0.5],
+                             "e": [0.6, 0.4, 0.5]},
+                   faces=[["a", "b", "c", "d"], ["d", "c", "e"]],
+                   free_edges=[["a", "b"], ["b", "c"], ["c", "e"], ["e", "d"], ["d", "a"]], thickness=0.002)
+    copies = [dict(id="right_back", kind="panels", mirror="10_frame.right", across="cross", why=why),
+              dict(id="right", kind="panels", mirror="10_frame.bracket", across="middle", why=why),
+              *(dict(id=f"quarter_{turns}", kind="panels", turn=f"10_frame.{source}", deg=90, about="mast", why=why)
+                for turns, source in enumerate(("bracket", "quarter_1", "quarter_2", "quarter_3"), 1))]
+    return {"tolerance": 0.001, "bounds": box,
+            "symmetry": {"middle": {"normal": [1, 0, 0], "through": [0, 0, 0], "why": why},
+                         "cross": {"normal": [0, 1, 0], "through": [0, 0, 0], "why": why},
+                         "mast": {"axis": [0, 0], "why": why}},
+            "parts": {"10_frame": {"envelope": box, "triangle_budget": 32, "items": [*copies, bracket]}}}
+
+
+def _test_copies():
+    rack = _rack()
+    filed = copy.deepcopy(rack)
+    result = validate_parts(rack, report_folds=True)
+    assert result["ok"] and rack == filed, result["problems"]
+    folds = dict(note.removeprefix("[fold] 10_frame.").split(": ") for note in result["notes"] if "[fold]" in note)
+    assert len(folds) == 7 and set(folds.values()) == {"c–d 90.0° mountain"}, folds
+
+    sheets, problems = expand_copies(rack)
+    found = {item["id"]: item for item in sheets["parts"]["10_frame"]["items"]}
+    bracket, right, right_back = found["bracket"], found["right"], found["right_back"]
+    assert not problems and list(found) == [item["id"] for item in rack["parts"]["10_frame"]["items"]]
+    assert right["faces"] == [loop[::-1] for loop in bracket["faces"]] and right_back["faces"] == bracket["faces"]
+    assert right["vertices"]["e"] == [-0.6, 0.4, 0.5] and right_back["vertices"]["e"] == [-0.6, -0.4, 0.5]
+    assert face_normal([right["vertices"][n] for n in right["faces"][0]])[1] < 0, "the wall still faces outward"
+    assert right["free_edges"] == bracket["free_edges"] and right["thickness"] == 0.002
+    assert right["inferred"] == list("abcde") and right["copy_of"] == "10_frame.bracket"
+
+    def apart(first, second):
+        return max(math.dist(found[first]["vertices"][n], found[second]["vertices"][n]) for n in "abcde")
+
+    assert apart("quarter_2", "right_back") < 1e-12 and found["quarter_2"]["faces"] == right_back["faces"]
+    assert apart("quarter_4", "bracket") < 1e-12 and found["quarter_4"]["faces"] == bracket["faces"]
+    assert 0.5 < apart("quarter_1", "bracket") and 0.5 < apart("quarter_3", "quarter_1")
+
+    depth = read_depth(sheets)
+    assert not depth.problems and len(depth.links) == 30 and all(link.rule.copied for link in depth.links)
+    tie = next(link for link in depth.links if link.corner == "10_frame.right_back.e")
+    assert (tie.source, tie.rule.name, tie.label) == (
+        "10_frame.right.e", "10_frame.right_back", "mirror of 10_frame.right.e across cross"), tie
+    assert len(read_sheets(sheets)) == 7
+
+    def problems(change, item="right"):
+        bad = copy.deepcopy(rack)
+        change(next(i for i in bad["parts"]["10_frame"]["items"] if i["id"] == item), bad)
+        return validate_parts(bad)["problems"]
+
+    right_is = "parts.10_frame.right: "
+    for change, message in (
+        (lambda i, b: i.update(mirror="10_frame.braket"),
+         right_is + "mirror names '10_frame.braket', which is no panels item: name the sheet it copies as "
+                    "<section>.<item id>"),
+        (lambda i, b: i.update(across="seam"),
+         right_is + "across names 'seam', which is no mirror plane: add it to symmetry (normal, through, why) or "
+                    "name one of cross, middle"),
+        (lambda i, b: i.update(vertices={"a": [0, 0, 0]}, faces=[]),
+         right_is + "a copy takes everything but its id from 10_frame.bracket: remove faces, vertices, or drop "
+                    "mirror and state the sheet in full"),
+        (lambda i, b: i.update(depth=[{"z": 0, "corners": ["a"], "why": "x"}]),
+         right_is + "a copy takes everything but its id from 10_frame.bracket: remove depth"),
+        (lambda i, b: i.update(thickness=0.004, inferred=["a"]),
+         right_is + "a copy takes everything but its id from 10_frame.bracket: remove inferred, thickness"),
+        (lambda i, b: i.update(turn="10_frame.bracket", deg=90, about="mast"),
+         right_is + "a copy states one of mirror or turn, not both"),
+        (lambda i, b: i.pop("why"), right_is + "a copy needs a one-line why saying what makes the part repeat"),
+        (lambda i, b: i.pop("across"), right_is + "across names None, which is no mirror plane"),
+        (lambda i, b: i.update(mirror="10_frame.right"), right_is + "copies itself"),
+    ):
+        found_problems = problems(change)
+        assert found_problems and found_problems[0].startswith(message), (message, found_problems)
+    lost = problems(lambda i, b: i.update(mirror="10_frame.braket"))
+    assert lost[1] == ("parts.10_frame.right_back: its source 10_frame.right does not expand: fix that copy "
+                       "first"), lost
+    for change, message in (
+        (lambda i, b: i.update(about="seam"), "about names 'seam', which is no turning axis: add it to symmetry "
+                                              "(axis: [x, y], why), name one of mast, or give [x, y]"),
+        (lambda i, b: i.update(deg="quarter"), "deg must be the turn in degrees, counter-clockwise seen from above"),
+    ):
+        turned = problems(change, "quarter_1")
+        assert turned[0] == "parts.10_frame.quarter_1: " + message, turned
+    assert not problems(lambda i, b: i.update(about=[0, 0]), "quarter_1")
+    loop = problems(lambda i, b: i.update(turn="10_frame.quarter_4"), "quarter_1")
+    assert loop == ["parts.10_frame.quarter_1: copies form a loop (10_frame.quarter_1 → 10_frame.quarter_4 → "
+                    "10_frame.quarter_3 → 10_frame.quarter_2 → 10_frame.quarter_1): one of them must state its own "
+                    "vertices and faces"], loop
+    forged = problems(lambda i, b: i.update(copy_of="10_frame.right"), "bracket")
+    assert forged[0] == ("parts.10_frame.bracket: copy_of is written by the tools: remove it, and declare a copy "
+                         "with mirror or turn"), forged
+    nameless = problems(lambda i, b: i.pop("id"))
+    assert nameless[0] == "parts.10_frame.items[1]: a copy needs an id of its own", nameless
+    outside = problems(lambda i, b: b["parts"]["10_frame"]["envelope"].update(min=[0, -1, 0]))
+    assert "parts.10_frame.right: a: vertex outside section envelope" in outside, outside
+    plain = copy.deepcopy(rack)
+    plain.update(symmetry="bilateral")
+    plain["parts"]["10_frame"]["items"] = [bracket]
+    assert expand_copies(plain) == (plain, []) and validate_parts(plain)["ok"]
+
+
 def run_self_test() -> int:
     fp = _fixture_path()
     with open(fp, encoding="utf-8") as f:
@@ -853,6 +975,7 @@ def run_self_test() -> int:
     _test_off_face()
     _test_crossings()
     _test_contact_notes()
+    _test_copies()
 
     def add_third_face(panel):
         panel["faces"].append(["b", "east", "d"])

@@ -197,7 +197,13 @@ def _pierced(sheet, other, tolerance):
             if triangle.over(tuple(x + share * step for x, step in zip(start, along))):
                 hits.append((share, abs(before - after)))
         hits.sort()
-        cuts = [hit for index, hit in enumerate(hits) if not index or hit[0] - hits[index - 1][0] > _SLACK]
+        cuts, last = [], None
+        for share, rise in hits:
+            if last is not None and share - last <= _SLACK:
+                cuts[-1] = (cuts[-1][0], max(cuts[-1][1], rise))
+            else:
+                cuts.append((share, rise))
+            last = share
         shares = [0.0, *(share for share, _ in cuts), 1.0]
         for index, (share, rise) in enumerate(cuts, 1):
             depth = rise * min(share - shares[index - 1], shares[index + 1] - share)

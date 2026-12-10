@@ -36,7 +36,8 @@ class Source(NamedTuple):
     rule on this point is drawn through by more than WEAK_DEG. `off_rule_mm` is the worst distance of the
     file's point from a rule stated on the corner. `off_face_mm` and `off_edge_mm` are set when a plane or line
     rule on the corner is drawn through another item's corners and `point` lies that far from the item's
-    surface, or from the edge between the line's two corners.
+    surface, or from the edge between the line's two corners. `copy` marks a corner of an item stated as a copy:
+    `source` is then its source corner's, which the table counts once, on the original.
     """
     corner: str
     source: str
@@ -50,6 +51,7 @@ class Source(NamedTuple):
     off_rule_mm: float
     off_face_mm: float | None = None
     off_edge_mm: float | None = None
+    copy: bool = False
 
 
 class Lifted(NamedTuple):
@@ -321,9 +323,10 @@ def lift_blueprint(blueprint, view, camera, camera_modes=()):
     ruled = bool(depth.constraints or depth.links)
     groups, steps, cycles = plan(depth) if ruled and not depth.problems else ([], [], [])
     failures = [*depth.problems, *unread, *cycles]
+    copied = {link.corner for link in depth.links if link.rule.copied}
     if failures or not ruled:
         sources = tuple(Source(name, SOURCES[2], True, "", np.array(depth.corners[name], float), None, None, None,
-                               None, 0.0) for name in depth.corners if name in marks)
+                               None, 0.0, copy=name in copied) for name in depth.corners if name in marks)
         return Lifted(sources, tuple(failures), (), (), len(depth.corners) - len(sources), ruled)
     lifter = Lifter(depth, groups, steps, marks, tolerance)
     points, placed = lifter.lift(camera, marks)
@@ -363,7 +366,7 @@ def lift_blueprint(blueprint, view, camera, camera_modes=()):
                 spread[member] if stated else None,
                 None if result is None else 1000 * float(np.linalg.norm(points[member] - lifter.filed[member])),
                 shallow if shallow and shallow < SHALLOW_DEG else None, swing.get(index), 1000 * off[member],
-                worst(member, "face"), worst(member, "edge")))
+                worst(member, "face"), worst(member, "edge"), member in copied))
     order = {name: i for i, name in enumerate(depth.corners)}
     sources.sort(key=lambda source: order[source.corner])
     return Lifted(tuple(sources), tuple(failures), tuple(disobeyed), tuple(weak), len(depth.corners) - len(sources),
@@ -390,6 +393,7 @@ def depth_report(blueprint, view, camera, camera_modes, require_sources=False):
     """Return (lines, failures): the depth-source table of one view, and what fails the check.
 
     `camera_modes` is None when the camera fit's own error could not be worked out; the table then says so.
+    A corner of a copy reads `copy` and is counted as one, so `fixed` and `chosen` count the originals alone.
     `require_sources` also fails every measured corner with no depth source, every weak rule and every plane
     or line rule whose corner lies off the item it is drawn through.
     """
@@ -398,9 +402,11 @@ def depth_report(blueprint, view, camera, camera_modes, require_sources=False):
     unseen = [source for source in lifted.sources if not source.marked]
 
     def count(rows, extra=0):
-        sizes = [sum(source.source == kind for source in rows) for kind in SOURCES]
+        sizes = [sum(source.source == kind and not source.copy for source in rows) for kind in SOURCES]
         sizes[2] += extra
-        return ", ".join(f"{size} {kind}" for size, kind in zip(sizes, SOURCES))
+        copies = sum(source.copy for source in rows)
+        return ", ".join(f"{size} {kind}" for size, kind in zip(sizes, SOURCES)) + (
+            f", {copies} cop{'y' if copies == 1 else 'ies'}" if copies else "")
 
     def corners(size, kind=""):
         return f"{size} {kind}corner" + "s" * (size != 1)
@@ -445,7 +451,8 @@ def depth_report(blueprint, view, camera, camera_modes, require_sources=False):
     lines.append(f"{'corner':{width}}  mark  source      ± mm  moved mm  {'flag':{max(wide, 14)}}  rule")
     for source in lifted.sources:
         still = source.spread_mm is None and (source.moved_mm or 0) < 0.05
-        lines.append(f"{source.corner:{width}}  {'yes' if source.marked else 'no':4}  {source.source:8}"
+        lines.append(f"{source.corner:{width}}  {'yes' if source.marked else 'no':4}  "
+                     f"{'copy' if source.copy else source.source:8}"
                      f"{number(source.spread_mm)}  {number(None if still else source.moved_mm)}  "
                      f"{flags(source):{max(wide, 14)}}  {source.rules}".rstrip())
     return lines, failures

@@ -27,6 +27,7 @@ from scipy.spatial.transform import Rotation
 
 from check_plate_landmarks import _camera, camera_spread, depth_sources, fit_camera
 from lib.corner_lift import lift_blueprint, place_corners
+from lib.panel_copies import expanded
 
 
 def dump_blueprint(value, depth=0):
@@ -46,23 +47,24 @@ def run(blueprint_path, view_path, out_path=None, require_sources=False):
     """Check a blueprint against one view; with `out_path`, check the lifted corners and write them there.
 
     Everything is read, lifted and checked before the file is touched, and it is replaced whole only when the
-    check passes. Returns the lines to print and whether the check failed.
+    check passes. A copy stays the one line the file states: only the sheets that hold corners are written, and
+    the copies follow them. Returns the lines to print and whether the check failed.
     """
-    blueprint = json.loads(blueprint_path.read_text())
+    filed = json.loads(blueprint_path.read_text())
     view = json.loads(view_path.read_text())
     camera = fit_camera(view["landmarks"])
     if not out_path:
-        table, failures = depth_sources(blueprint, view, camera, require_sources)
+        table, failures = depth_sources(expanded(filed), view, camera, require_sources)
         return [*table, *failures], bool(failures)
-    lifted = lift_blueprint(blueprint, view, camera)
+    lifted = lift_blueprint(expanded(filed), view, camera)
     if lifted.failures:
         return [*lifted.failures, "Nothing written."], True
-    changed = place_corners(blueprint, lifted)
-    table, failures = depth_sources(blueprint, view, camera, require_sources)
+    changed = place_corners(filed, lifted)
+    table, failures = depth_sources(expanded(filed), view, camera, require_sources)
     if failures:
         return [*table, *failures, "Nothing written."], True
     scratch = out_path.with_name(out_path.name + ".tmp")
-    scratch.write_text(dump_blueprint(blueprint) + "\n")
+    scratch.write_text(dump_blueprint(filed) + "\n")
     os.replace(scratch, out_path)
     return [f"Wrote {changed} changed corners to {out_path}", *table], False
 
@@ -494,6 +496,65 @@ def _test_off_face():
     assert "; 0 shallow, 0 weak, 1 off edge. " in lines[0] and any("  off edge 40.0 mm  " in line for line in lines[3:])
 
 
+def _test_copies():
+    why = "made-up fact"
+    truth = {"p": [0.3, 0.2, 0.4], "q": [0.5, 0.1, 0.2], "r": [0.4, 0.6, 0.3], "u": [0.2, 0.5, 0.1],
+             "w": [0.6, 0.3, 0.5]}
+    misfiled = ("p", "q", "r")
+    blueprint = _sheet({n: [x + MISFILED * (n in misfiled) for x in point] for n, point in truth.items()},
+                       [{"z": 0.4, "corners": ["p"]}])
+    items = blueprint["parts"]["10_body"]["items"]
+    items[0]["depth"].append({"y": 0.1, "corners": ["q"], "chosen": "set by eye"})
+    twin = {"id": "twin", "kind": "panels", "mirror": "10_body.sheet", "across": "middle", "why": why}
+    items.insert(0, twin)
+    view, camera = _seen(blueprint, TILTED, hidden=("w",), truth=truth)
+    mirrored = {n: [-truth[n][0], *truth[n][1:]] for n in ("r", "w")}
+    view["observed"].update({f"10_body.twin.{n}": {"pixel": (camera @ [*point, 1]).tolist()}
+                             for n, point in mirrored.items()})
+
+    lifted = lift_blueprint(expanded(blueprint), view, camera)
+    assert not lifted.failures, lifted.failures
+    found = {source.corner.removeprefix("10_body."): source for source in lifted.sources}
+    assert {name: source.source for name, source in found.items() if not source.copy} == {
+        "sheet.p": "fixed", "sheet.q": "chosen", "sheet.r": "fixed", "sheet.u": "unstated", "sheet.w": "unstated"}
+    assert {name for name, source in found.items() if source.copy} == {f"twin.{n}" for n in truth}, found
+    assert found["twin.q"].source == "chosen" and found["twin.w"].source == "unstated"
+    assert found["twin.q"].rules == "mirror of 10_body.sheet.q across middle", found["twin.q"]
+    for name in misfiled:
+        assert np.allclose(found[f"sheet.{name}"].point, truth[name], atol=1e-9), found[f"sheet.{name}"]
+    assert np.allclose(found["twin.r"].point, mirrored["r"], atol=1e-9), found["twin.r"]
+
+    filed = copy.deepcopy(blueprint)
+    assert place_corners(blueprint, lifted) == 3 and items[0] == twin
+    lines, failures = depth_sources(expanded(blueprint), view, camera)
+    assert not failures, failures
+    assert lines[0].startswith("Depth: 6 measured corners: 2 fixed, 1 chosen, 1 unstated, 2 copies; "), lines[0]
+    assert lines[0].endswith(" 4 corners not in the picture: 0 fixed, 0 chosen, 1 unstated, 3 copies."), lines[0]
+    rows = {line.split()[0].removeprefix("10_body."): line.split()[1:3] for line in lines[3:]}
+    assert rows["twin.q"] == ["no", "copy"] and rows["twin.w"] == ["yes", "copy"] and rows["sheet.q"] == [
+        "yes", "chosen"], rows
+    assert depth_sources(expanded(blueprint), view, camera, require_sources=True)[1] == [
+        "10_body.twin.w: measured corner with no depth source",
+        "10_body.sheet.u: measured corner with no depth source"]
+
+    with tempfile.TemporaryDirectory() as tmp:
+        parts, marks = Path(tmp) / "parts.json", Path(tmp) / "view.json"
+        parts.write_text(json.dumps(filed))
+        marks.write_text(json.dumps(view))
+        command = [sys.executable, __file__, str(parts), str(marks)]
+        wrote = subprocess.run(command + ["--write"], capture_output=True, text=True)
+        assert wrote.returncode == 0 and "Wrote 3 changed corners" in wrote.stdout, wrote.stdout + wrote.stderr
+        written = json.loads(parts.read_text())
+        assert written == blueprint and "copy_of" not in parts.read_text(), written
+        written["parts"]["10_body"]["items"][0]["mirror"] = "10_body.shet"
+        parts.write_text(json.dumps(written))
+        lost = subprocess.run(command + ["--write"], capture_output=True, text=True)
+        assert lost.returncode == 1 and lost.stderr == (
+            "parts.10_body.twin: mirror names '10_body.shet', which is no panels item: name the sheet it copies "
+            "as <section>.<item id>\n"), lost
+        assert json.loads(parts.read_text()) == written
+
+
 def self_test():
     blueprint, view, camera, truth = _test_kiosk()
     assert np.allclose(fit_camera(view["landmarks"]), camera)
@@ -510,6 +571,7 @@ def self_test():
     _test_dotted_names()
     _test_link_loops()
     _test_off_face()
+    _test_copies()
     print("[test] lift_plate_corners.py PASS")
 
 

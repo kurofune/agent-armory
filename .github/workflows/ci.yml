@@ -28,7 +28,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Cross-platform deploy, overlay & beads hook tests
-        run: uv run --no-project --with pytest python -m pytest scripts/test_armory_deploy.py scripts/test_beads_setup.py scripts/test_personal_overlay.py scripts/test_memory_off.py -q
+        run: uv run --no-project --with pytest python -m pytest scripts/test_armory_deploy.py scripts/test_install.py scripts/test_beads_setup.py scripts/test_personal_overlay.py scripts/test_memory_off.py -q
 
       - name: POSIX full script suite
         if: runner.os != 'Windows'

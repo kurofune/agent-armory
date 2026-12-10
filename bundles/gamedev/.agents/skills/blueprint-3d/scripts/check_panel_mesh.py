@@ -20,6 +20,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "asset-pipeline" / "scripts"))
 from bake_vertex_data import _collect_mesh_instances, read_accessor, read_glb
 from check_parts import is_panels, loop_edges
+from lib.panel_copies import expanded
 from lib.panel_geometry import FLAT_DEG
 
 
@@ -146,6 +147,7 @@ def compare_sheet(item, soup, tolerance, angle):
 
 
 def check_model(blueprint, glb, angle=FLAT_DEG):
+    """Return what differs between a GLB and the sheets of a blueprint whose copies are written out."""
     if not 0 <= angle < 90:
         raise ValueError("angle tolerance must be in [0, 90) degrees")
     tolerance = blueprint.get("tolerance", 0.01)
@@ -205,6 +207,21 @@ def self_test():
 
         assert not check(front + ends + rear)
         assert not check(front + ends + alternate)
+        paired = copy.deepcopy(blueprint)
+        paired["symmetry"] = {"back": {"normal": [0, 1, 0], "through": [0, 0, 0], "why": "made-up fact"}}
+        paired["parts"]["10_cover"]["items"].append(
+            dict(id="tent_back", kind="panels", mirror="10_cover.tent", across="back", why="made-up fact"))
+        absent = check_model(expanded(paired), path)
+        assert absent == ["10_cover__tent_back: expected one mesh object, found 0"], absent
+        doc, blob = read_glb(path)
+        doc["nodes"][1]["children"].append(4)
+        doc["nodes"].append({"mesh": 0, "name": "10_cover__tent_back", "scale": [1, 1, -1], "translation": [0, 0, -8]})
+        write_glb_atomic(path, doc, blob)
+        assert not check_model(expanded(paired), path)
+        doc["nodes"][4] = {"mesh": 0, "name": "10_cover__tent_back"}
+        write_glb_atomic(path, doc, blob)
+        unturned = check_model(expanded(paired), path)
+        assert any(p.startswith("10_cover__tent_back: notch: no matching mesh corner") for p in unturned), unturned
         doc, blob = read_glb(path)
         doc["nodes"][3]["translation"] = [0, 0.5, 0]
         write_glb_atomic(path, doc, blob)
@@ -240,7 +257,7 @@ def main():
     if not (args.blueprint and args.glb):
         parser.error("supply parts.json and the exported GLB")
     try:
-        problems = check_model(json.loads(args.blueprint.read_text()), args.glb, args.angle_deg)
+        problems = check_model(expanded(json.loads(args.blueprint.read_text())), args.glb, args.angle_deg)
     except (KeyError, TypeError, IndexError, OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print("\n".join(problems) if problems else "Panel meshes PASS")

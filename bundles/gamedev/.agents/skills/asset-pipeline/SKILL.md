@@ -127,7 +127,10 @@ reviewers' verdicts verbatim; look words come only from those and from a write-b
      stage-1 ratios) shows one subject, drawn with no perspective, filling the frame: choose the canvas shape that fits
      the subject and ask for its longer side to span at least 90% of the canvas, on one flat backdrop colour that
      contrasts with every surface of the subject. Write all three into the image brief. A corner is read to about one
-     pixel, so the subject's size in pixels sets the accuracy of everything measured from it.
+     pixel, so the subject's size in pixels sets the accuracy of everything measured from it. A build that needs depth
+     reads it from a second flat view square to the first: the plate set is the hero plus an elevation for each side
+     the build measures (`references/construction.md`). The hero sets the look; positions come from the elevations.
+     Views that put a shared dimension in different places are remade here, before anyone builds.
    - *Done when:* the plate, any motion clip + frame strip, both reconciled specialist briefs in its README, any
      on-demand companions, and any settled creative forks in `settled.md` are committed.
 
