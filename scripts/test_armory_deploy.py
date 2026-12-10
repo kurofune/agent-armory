@@ -508,3 +508,50 @@ def test_strip_marked_text_preserves_paragraph_separation():
     assert strip_marked_text(middle) == "A\n\nB\n"
     leading = "<!-- armory:begin -->\nbody\n<!-- armory:end -->\n\nB\n"
     assert strip_marked_text(leading) == "B\n"
+
+
+def test_broken_foreign_skill_link_is_replaced_and_force_replaces_live_foreign_skills(tmp_path, monkeypatch):
+    if sys.platform.startswith("win"):
+        pytest.skip("POSIX symlink test")
+
+    store = make_public_store(tmp_path)
+    home = tmp_path / "home"
+    skills_dir = home / ".claude" / "skills"
+    skills_dir.mkdir(parents=True)
+
+    (skills_dir / "alpha").symlink_to(tmp_path / "deleted-old-target" / "alpha")
+
+    live_foreign_target = tmp_path / "live-foreign-beta"
+    live_foreign_target.mkdir()
+    (live_foreign_target / "SKILL.md").write_text("custom live foreign beta\n", encoding="utf-8")
+    (skills_dir / "beta").symlink_to(live_foreign_target)
+
+    monkeypatch.setenv("ARMORY_HOME", str(home))
+    monkeypatch.setattr(shutil, "which", lambda cmd: None)
+
+    r1 = apply_store(store, home, harnesses_filter=["claude"], os_name="linux", run_actions=False)
+    assert not r1.errors, f"expected broken link to be replaced without verify errors, got: {r1.errors}"
+    assert (skills_dir / "alpha" / "SKILL.md").read_text(encoding="utf-8") == "---\nname: alpha\n---\nalpha skill\n"
+    assert (skills_dir / "beta" / "SKILL.md").read_text(encoding="utf-8") == "custom live foreign beta\n"
+    assert any("foreign link" in w and "--force" in w for w in r1.warnings)
+
+    shutil.rmtree(home / ".claude" / "skills" / "alpha") if not (skills_dir / "alpha").is_symlink() else (skills_dir / "alpha").unlink()
+    (skills_dir / "alpha").mkdir()
+    (skills_dir / "alpha" / "SKILL.md").write_text("foreign dir alpha\n", encoding="utf-8")
+
+    r2 = apply_store(store, home, harnesses_filter=["claude"], os_name="linux", run_actions=False)
+    assert not r2.errors
+    assert (skills_dir / "alpha" / "SKILL.md").read_text(encoding="utf-8") == "foreign dir alpha\n"
+    assert any("foreign skill directory" in w and "--force" in w for w in r2.warnings)
+
+    r3 = apply_store(store, home, harnesses_filter=["claude"], force=True, os_name="linux", run_actions=False)
+    assert not r3.errors
+    assert is_dir_link(skills_dir / "alpha")
+    assert is_dir_link(skills_dir / "beta")
+    assert (skills_dir / "alpha" / "SKILL.md").read_text(encoding="utf-8") == "---\nname: alpha\n---\nalpha skill\n"
+    assert (skills_dir / "beta" / "SKILL.md").read_text(encoding="utf-8") == "---\nname: beta\n---\nbeta skill\n"
+
+    backups = list(home.glob(".armory-backup-*"))
+    assert backups
+    assert (backups[0] / ".claude" / "skills" / "alpha" / "SKILL.md").read_text(encoding="utf-8") == "foreign dir alpha\n"
+    assert str(live_foreign_target) in (backups[0] / ".claude" / "skills" / "beta").read_text(encoding="utf-8")

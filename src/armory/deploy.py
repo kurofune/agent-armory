@@ -258,8 +258,10 @@ def backup_file(dest: Path, home: Path, backup_root: Path) -> Path:
         rel = Path(dest.name)
     target = backup_root / rel
     target.parent.mkdir(parents=True, exist_ok=True)
-    if dest.is_symlink():
+    if is_dir_link(dest):
         target.write_text(os.readlink(dest) + "\n", encoding="utf-8")
+    elif dest.is_dir():
+        shutil.copytree(dest, target, symlinks=True)
     else:
         shutil.copy2(dest, target)
     return target
@@ -515,30 +517,64 @@ def deploy_harness_skills(
                 if not dry_run:
                     remove_dir_link(dest_dir)
             elif is_dir_link(dest_dir):
-                report.warnings.append(f"! skip {dest_dir}: foreign link")
-                continue
+                if not dest_dir.exists():
+                    report.changes.append(f"~ replace broken link {dest_dir} -> {src_dir}")
+                    if not dry_run:
+                        remove_dir_link(dest_dir)
+                elif force:
+                    report.changes.append(f"~ replace foreign link {dest_dir} -> {src_dir} (backed up)")
+                    if not dry_run:
+                        if backup_root is not None:
+                            backup_file(dest_dir, home, backup_root)
+                        remove_dir_link(dest_dir)
+                else:
+                    report.warnings.append(
+                        f"! skip {dest_dir}: foreign link (re-run with --force to back up and replace)"
+                    )
+                    continue
             elif dest_dir.is_dir():
                 if is_foreign_skill_dir(dest_dir, manifest):
-                    report.warnings.append(f"! skip {dest_dir}: foreign skill directory")
-                    continue
-                ok_migrate, conflicts = _can_migrate_copy_dir_to_link(dest_dir, manifest)
-                if not ok_migrate:
-                    report.warnings.append(
-                        f"! keep copy {dest_dir}: local edits/extra files block link migration ({', '.join(conflicts[:3])})"
-                    )
-                    desired_file_keys.update(
-                        _copy_skill_dir(
-                            harness_name, src_dir, dest_dir, store, home, manifest, report,
-                            dry_run=dry_run, force=force, backup_root=backup_root, os_name=os_name,
+                    if force:
+                        report.changes.append(
+                            f"~ replace foreign skill directory {dest_dir} -> {src_dir} (backed up)"
                         )
+                        if not dry_run:
+                            if backup_root is not None:
+                                backup_file(dest_dir, home, backup_root)
+                            shutil.rmtree(dest_dir)
+                    else:
+                        report.warnings.append(
+                            f"! skip {dest_dir}: foreign skill directory (re-run with --force to back up and replace)"
+                        )
+                        continue
+                else:
+                    ok_migrate, conflicts = _can_migrate_copy_dir_to_link(dest_dir, manifest)
+                    if not ok_migrate:
+                        report.warnings.append(
+                            f"! keep copy {dest_dir}: local edits/extra files block link migration ({', '.join(conflicts[:3])})"
+                        )
+                        desired_file_keys.update(
+                            _copy_skill_dir(
+                                harness_name, src_dir, dest_dir, store, home, manifest, report,
+                                dry_run=dry_run, force=force, backup_root=backup_root, os_name=os_name,
+                            )
+                        )
+                        continue
+                    report.changes.append(f"~ migrate copy -> link {dest_dir}")
+                    if not dry_run:
+                        _remove_tracked_copy_dir(dest_dir, link_dir, manifest)
+            elif dest_dir.exists():
+                if force:
+                    report.changes.append(f"~ replace existing file {dest_dir} -> {src_dir} (backed up)")
+                    if not dry_run:
+                        if backup_root is not None:
+                            backup_file(dest_dir, home, backup_root)
+                        dest_dir.unlink()
+                else:
+                    report.warnings.append(
+                        f"! skip {dest_dir}: existing file is not armory-owned (re-run with --force to back up and replace)"
                     )
                     continue
-                report.changes.append(f"~ migrate copy -> link {dest_dir}")
-                if not dry_run:
-                    _remove_tracked_copy_dir(dest_dir, link_dir, manifest)
-            elif dest_dir.exists():
-                report.warnings.append(f"! skip {dest_dir}: existing file is not armory-owned")
-                continue
             else:
                 report.changes.append(f"+ link {dest_dir} -> {src_dir}")
 
